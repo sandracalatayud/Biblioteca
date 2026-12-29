@@ -170,7 +170,7 @@ function inicio(){
   <a class="peq" href="#/libros/leidos"><b>${le}</b> leídos</a><a class="peq" href="#/libros/casa"><b>${en.length}</b> en casa</a>${resumenControl()}</div>`:''}
   ${enMarcha()?tarjetaRev():''}
   ${balda('Llevan más tiempo esperando',A.slice(0,15).map(x=>carta(x.l,x.e,textoEntrada(x.e))),'#/estanteria')}
-  ${balda('Pendientes de '+Y,N.map(x=>carta(x.l,x.e,fmt(x.e.fecha_entrada))),'#/libros/pendientes/adq-'+Y)}
+  ${N.length?`<section><div class="cabeza"><h2>Pendientes de ${Y}</h2><span class="sec">${N.length}</span></div><div class="rejilla tres">${N.map(x=>carta(x.l,x.e,fmt(x.e.fecha_entrada))).join('')}</div></section>`:''}
   ${balda('Prestados',db.ejemplares.filter(e=>prestado(e)&&libro(e.libro_id)).sort((a,b)=>(a.fecha_prestamo||'').localeCompare(b.fecha_prestamo||'')).map(e=>carta(libro(e.libro_id),e,'A '+e.prestado_a+(e.fecha_prestamo?' · '+fmt(e.fecha_prestamo):''))))}
   ${balda('Últimos leídos',Z.map(x=>carta(x.l,x.e,fmt(x.l.fecha_lectura))),'#/libros/leidos')}
   ${enMarcha()?'':tarjetaRev()}

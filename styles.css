@@ -117,3 +117,4 @@ main[data-r=datos]{columns:2;column-gap:56px}.ancho{column-span:all}.cuatro{grid
 @media(prefers-color-scheme:dark){.ste.donado svg{stroke:var(--acx)}}
 .ley{display:flex;gap:18px;font-size:14px;margin:4px 0 6px}.ley span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:7px;vertical-align:-1px;background:var(--s1)}.ley .l::before{background:var(--s2)}
 .comp{list-style:none;margin:0 0 16px;padding:0}.comp a{display:grid;grid-template-columns:52px 1fr;align-items:center;text-decoration:none;padding:7px 0;font-size:15px}.comp .v{display:grid;gap:2px}.comp .b{display:flex;align-items:center;gap:8px;height:15px}.comp i{height:12px;min-width:2px;border-radius:0 4px 4px 0;background:var(--s1)}.comp .l i{background:var(--s2)}.comp .b b{font-weight:500;font-size:13px;line-height:15px;font-variant-numeric:tabular-nums}
+@media(max-width:560px){.rejilla.tres{grid-template-columns:repeat(3,minmax(0,1fr))}}
