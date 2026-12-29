@@ -180,7 +180,7 @@ function ficha(id){
   const l=libro(id);if(!l){vista.innerHTML='<h1>No encontrado</h1><a href="#/libros">Volver a los libros</a>';return}
   const E=ejs(id),f=fuentes(l,E)[0],enCasa=E.some(e=>e.situacion==='casa');
   vista.innerHTML=`<div class="hero">${f&&(PORTADA.test(l.portada)||typeof hallada[id]==='string')?`<img class="fondo" src="${esc(f)}" alt="">`:''}${portada(l,E,'gran')}<h1>${esc(l.titulo)}</h1><p>${esc(l.autor)}</p>${l.serie?`<p class="sec">${esc(l.serie)}${l.serie_num?', n.º '+esc(l.serie_num):''}</p>`:''}
-  <p class="estado">${esc(ESTADOS[l.estado]||'')}${esLeido(l)&&l.fecha_lectura?' · '+esc(fmt(l.fecha_lectura)):''}${l.valoracion?' · '+esc(l.valoracion.replace('.0','').replace('.',','))+' de 5':''}</p></div>
+  <p class="estado">${esc(ESTADOS[l.estado]||'')}${esLeido(l)&&l.fecha_lectura?' · '+esc(fmt(l.fecha_lectura)):''}${l.valoracion?' · Tu nota: '+esc(l.valoracion.replace('.0','').replace('.',','))+' de 5':''}</p></div>
   ${enCasa&&!esLeido(l)?`<div class="fila centro">${l.estado!=='leyendo'?'<button id="emp">Empezar a leer</button>':''}<button class="pri" id="fin">Lo he terminado</button></div>`:''}
   <h2>${E.length===1?'Tu ejemplar':'Tus '+E.length+' ejemplares'}</h2>
   ${E.map(e=>`<div class="ej" data-id="${esc(e.id)}"><strong>${SITUACION[e.situacion]||''}${e.edicion?' · '+esc(e.edicion):''}${e.coleccion==='otros'?' · Otros en casa':''}</strong>
