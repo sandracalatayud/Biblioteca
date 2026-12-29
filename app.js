@@ -158,7 +158,7 @@ const marcaEstado=(l,e)=>e.situacion!=='casa'?[e.situacion,SITUACION[e.situacion
 const carta=(l,E,pie='',cl='',est)=>`<a class="carta ${cl}" href="#/libro/${esc(l.id)}${clave(l,E)!==l.id?'/'+esc(E.id):''}" aria-label="${esc(l.titulo+', '+l.autor+(est?'. '+est[1]:'')+(pie?'. '+pie:''))}">${portada(l,E)}${est?`<span class="ste ${est[0]}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${DIBUJO[est[0]]}"/></svg><span>${esc(est[1])}</span>${est[2]?`<b>★\u2009${num(est[2])}</b>`:''}</span>`:''}${pie?`<span class="pie">${esc(pie)}</span>`:''}</a>`;
 const balda=(t,X,h)=>X.length?`<section><div class="cabeza"><h2>${t}</h2>${h?`<a href="${h}">Ver todos</a>`:''}</div><div class="balda">${X.join('')}</div></section>`:'';
 const vacio=()=>!db.libros.length&&!cfg.url?'<p>Aún no hay libros. Conecta tu hoja en <a href="#/ajustes">Ajustes</a> o añade el primero.</p>':'';
-const esPend=x=>x.casa.length&&!esLeido(x.l)&&!repetido(x.l);
+const esPend=x=>x.casa.length&&!esLeido(x.l)&&!repetido(x.l)&&x.l.estado!=='coleccion';// los de colección no son para leer
 
 function inicio(){
   const I=indice(),c=I.filter(x=>x.casa.length),en=c.filter(x=>!repetido(x.l)),le=en.filter(x=>esLeido(x.l)).length,pe=c.filter(esPend).length;
@@ -193,7 +193,7 @@ function estanteria(){
 const nota=l=>+(l.valoracion||0),num=n=>String(n).replace('.',',');
 const estrellas=(n,cl='')=>`<span class="es ${cl}" role="img" aria-label="${num(n)} de 5 estrellas"><span>★★★★★</span><span class="on" style="width:${n*20}%">★★★★★</span></span>`;
 const principal=l=>{const E=ejs(l.id);return E.find(e=>e.situacion==='casa'&&e.coleccion==='biblioteca')||E.find(e=>e.situacion==='casa')||E[0]};
-const LECTURA={todos:['Todos',()=>true],pendientes:['Pendientes',x=>!esLeido(x.l)&&x.e.situacion==='casa'&&!repetido(x.l)],leidos:['Leídos',x=>esLeido(x.l)],sinacabar:['Sin acabar',x=>!esLeido(x.l)&&(x.e.sin_terminar==='si'||x.l.estado==='abandonado')]};
+const LECTURA={todos:['Todos',()=>true],pendientes:['Pendientes',x=>!esLeido(x.l)&&x.e.situacion==='casa'&&!repetido(x.l)&&x.l.estado!=='coleccion'],leidos:['Leídos',x=>esLeido(x.l)],sinacabar:['Sin acabar',x=>!esLeido(x.l)&&(x.e.sin_terminar==='si'||x.l.estado==='abandonado')],coleccion:['Colección',x=>x.l.estado==='coleccion']};
 const DONDE={casa:['En casa',x=>x.e.situacion==='casa'&&x.e.coleccion==='biblioteca'],otros:['Otros',x=>x.e.situacion==='casa'&&x.e.coleccion==='otros'],donados:['Donados',x=>x.e.situacion==='donado'],perdidos:['Perdidos',x=>x.e.situacion==='perdido'],todo:['Todo',()=>true]};
 const RASGOS={varias:['Varias ediciones',x=>varias(x.l)||!!x.l.reune||tomosDe(x.l).length>0],especial:['Edición especial',x=>!!x.e.edicion],serie:['De una serie',x=>!!x.l.serie],prestado:['Prestado',x=>prestado(x.e)],digital:['Digital',x=>x.e.formato==='digital']};
 const FALTA={portada:['Portada',x=>faltaPortada(x.l,x.e)],fecha:['Fecha de llegada',x=>x.e.precision_entrada!=='exacta'],origen:['Tienda o persona',x=>!x.e.procedencia],salida:['Fecha de donación',x=>x.e.situacion==='donado'&&!x.e.fecha_salida]};
@@ -310,7 +310,7 @@ function ficha(id,eid){
   vista.innerHTML=`<div class="hero">${f&&(PORTADA.test(l.portada)||PORTADA.test(e0?.portada)||typeof hallada[clave(l,e0)]==='string')?`<img class="fondo" src="${esc(f)}" alt="">`:''}${portada(l,e0||[],'gran')}<h1>${esc(l.titulo)}</h1><p>${esc(l.autor)}</p>${l.serie?`<p class="sec">${esc(l.serie)}${l.serie_num?', n.º '+esc(l.serie_num):''}</p>`:''}
   <p class="estado">${esLeido(l)?'Leído':esc(ESTADOS[l.estado]||'')}${esLeido(l)&&fLeido(l)?' · '+esc(fmt(fLeido(l))):''}</p>
   ${esLeido(l)||nota(l)?`<button id="nt" class="nota" aria-label="${nota(l)?`Tu nota: ${num(nota(l))} de 5. Cambiar`:'Poner nota'}">${estrellas(nota(l))}<b>${nota(l)?num(nota(l)):'Poner nota'}</b></button><div id="ne"></div>`:''}</div>
-  ${enCasa&&!esLeido(l)?`<div class="fila centro"><button class="pri" id="fin">Lo he terminado</button></div>`:''}
+  ${enCasa&&!esLeido(l)?`<div class="fila centro"><button class="pri" id="fin">Lo he terminado</button><button id="col">${l.estado==='coleccion'?'Quitar de colección':'Es de colección'}</button></div>`:''}
   <h2>Lecturas</h2>${LE.length?`<ul class="lista lec">${LE.map((f,i)=>`<li><div class="f"><span>${esc(fmt(f))}</span><button class="enl" data-f="${i}" aria-label="Cambiar la lectura de ${esc(fmt(f))}">Cambiar</button></div></li>`).join('')}</ul>`:''}
   ${sf?`<p class="sec">${sf===1?(LE.length?'1 lectura más sin fecha.':'Leído, sin fecha.'):`${sf} lecturas ${LE.length?'más ':''}sin fecha.`}</p>`:!LE.length?`<p class="sec">${he?`Cuenta como leído por ${he.de.map(x=>`<a href="#/libro/${esc(x.id)}">${esc(x.titulo)}</a>`).join(', ')}.`:'Sin lecturas anotadas.'}</p>`:''}
   <div class="fila"><button id="al">${sf&&!LE.length?'Poner fecha':'Añadir lectura'}</button></div><div id="lz"></div>
@@ -331,6 +331,7 @@ function ficha(id,eid){
   <label>Etiquetas<input name="etiquetas" value="${esc(l.etiquetas)}"></label><label>Notas<textarea name="notas" rows="3">${esc(l.notas)}</textarea></label><div class="fila"><button class="pri">Guardar</button></div></form></details>`;
   const cambia=o=>{poner('libros',{...libro(id),...o});aviso('Guardado');pintar();cambio()};
   if($('#fin'))$('#fin').onclick=()=>cambia(conLecturas([hoy()],1));
+  if($('#col'))$('#col').onclick=()=>cambia({estado:l.estado==='coleccion'?'pendiente':'coleccion'});
   const editarLectura=i=>{
     const z=$('#lz'),nueva=i<0;
     z.innerHTML=`<form class="ej">${inFecha('f',nueva?'':LE[i],'¿Cuándo lo terminaste?')}<p class="sec">Vale solo el mes o el año.</p><div class="fila"><button class="pri">Guardar</button>${nueva?'<button type="button" data-h>Hoy</button>':'<button type="button" class="pel" data-q>Quitar</button>'}</div></form>`;
@@ -609,7 +610,7 @@ const MESES='Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubr
 function movimientos(){
   const M=[];
   for(const{l,e}of indice()){
-    const B=e.filter(x=>x.coleccion==='biblioteca');if(!B.length||repetido(l))continue;
+    const B=e.filter(x=>x.coleccion==='biblioteca');if(!B.length||repetido(l)||l.estado==='coleccion')continue;
     const le=esLeido(l),fl=le?lecturas(l)[0]||fLeido(l):'',m=f=>f.slice(0,7),ent=x=>x.precision_entrada==='exacta'?x.fecha_entrada:'';
     const antes=(f,g)=>{const n=Math.min(f.length,g.length);return f.slice(0,n)<g.slice(0,n)};
     if(le&&!fl)continue;
@@ -868,7 +869,7 @@ function formulario(d,para,msg=''){
     if(!l&&x.obra)return aviso('Elige el libro de la lista o deja el campo vacío');
     if(!l){if(!x.titulo)return aviso('Falta el título');
       l={id:nuevoId('L'),titulo:x.titulo,autor:x.autor,serie:'',serie_num:'',estado:x.coleccion==='otros'&&x.estado==='pendiente'?'coleccion':x.estado,fecha_lectura:'',veces_leido:x.estado==='leido'?'1':'0',valoracion:'',etiquetas:'',portada:d.portada||'',notas:''};poner('libros',l)}
-    else if(x.coleccion==='biblioteca'&&l.estado==='coleccion')poner('libros',{...l,estado:'pendiente'});
+    else if(x.coleccion==='biblioteca'&&l.estado==='coleccion'&&!mios(l).length)poner('libros',{...l,estado:'pendiente'});
     poner('ejemplares',{id:nuevoId('E'),libro_id:l.id,isbn:x.isbn,formato:x.formato,editorial:x.editorial,paginas:x.paginas,anio:d.anio||'',coleccion:x.coleccion,situacion:'casa',fecha_entrada:x.fecha_entrada,precision_entrada:x.precision_entrada,origen_fecha:'app',via:x.via,procedencia:x.procedencia,precio:x.precio,edicion:x.edicion,sin_terminar:'',fecha_salida:'',precision_salida:'',notas:x.notas,portada:'',prestado_a:'',fecha_prestamo:'',visto:new Date().toISOString()});
     aviso('Añadido');location.hash='#/libro/'+l.id+(varias(l)?'/'+db.ejemplares.at(-1).id:'');cambio()};
 }
