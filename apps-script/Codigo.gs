@@ -7,8 +7,9 @@
  */
 const COLUMNAS = {
   Libros: ['id','titulo','autor','serie','serie_num','estado','fecha_lectura','veces_leido','valoracion','etiquetas','portada','notas','actualizado'],
-  Ejemplares: ['id','libro_id','isbn','formato','edicion','editorial','paginas','anio','coleccion','situacion','fecha_entrada','precision_entrada','origen_fecha','via','procedencia','precio','fecha_salida','precision_salida','sin_terminar','notas','actualizado','portada'],
-  Control: ['id','inicio','actualizado']
+  Ejemplares: ['id','libro_id','isbn','formato','edicion','editorial','paginas','anio','coleccion','situacion','fecha_entrada','precision_entrada','origen_fecha','via','procedencia','precio','fecha_salida','precision_salida','sin_terminar','notas','actualizado','portada','prestado_a','fecha_prestamo','visto'],
+  Control: ['id','inicio','actualizado'],
+  Revisiones: ['id','inicio','fin','total','vistos','nuevos','recuperados','corregidos','perdidos','donados','prestados','sin_localizar','notas','actualizado']
 };
 
 function configurar() {
@@ -46,16 +47,17 @@ function doPost(e) {
     bloqueo = LockService.getScriptLock();
     bloqueo.waitLock(20000);
     if (p.accion === 'leer') {
-      return json_({ ok: true, libros: leer_(ss, 'Libros'), ejemplares: leer_(ss, 'Ejemplares'), control: leer_(ss, 'Control') });
+      return json_({ ok: true, libros: leer_(ss, 'Libros'), ejemplares: leer_(ss, 'Ejemplares'), control: leer_(ss, 'Control'), revisiones: leer_(ss, 'Revisiones') });
     }
     if (p.accion === 'guardar') {
       guardar_(ss, 'Libros', p.libros || []);
       guardar_(ss, 'Ejemplares', p.ejemplares || []);
       guardar_(ss, 'Control', p.control || []);
+      guardar_(ss, 'Revisiones', p.revisiones || []);
       borrar_(ss, 'Ejemplares', p.borrarEjemplares || []);
       borrar_(ss, 'Libros', p.borrarLibros || []);
       SpreadsheetApp.flush();
-      return json_({ ok: true, control: true });
+      return json_({ ok: true, control: true, revisiones: true });
     }
     return json_({ ok: false, error: 'accion' });
   } catch (err) {
@@ -65,10 +67,10 @@ function doPost(e) {
   }
 }
 
-// Control se crea sola si la hoja es de una versión anterior.
+// Control y Revisiones se crean solas si la hoja es de una versión anterior.
 function hoja_(ss, n) {
   let h = ss.getSheetByName(n);
-  if (!h && n === 'Control') { h = ss.insertSheet(n); h.appendRow(COLUMNAS[n]); }
+  if (!h && (n === 'Control' || n === 'Revisiones')) { h = ss.insertSheet(n); h.appendRow(COLUMNAS[n]); }
   return h;
 }
 
@@ -76,9 +78,10 @@ function comprobar_(h, n) {
   const t = COLUMNAS[n].length;
   if (h.getMaxColumns() < t) h.insertColumnsAfter(h.getMaxColumns(), t - h.getMaxColumns());
   let cab = h.getRange(1, 1, 1, t).getDisplayValues()[0];
-  // Las hojas creadas con una versión anterior no tienen la última columna
-  if (n === 'Ejemplares' && !cab[t - 1]) {
-    h.getRange(1, t, 1, 1).setValues([[COLUMNAS[n][t - 1]]]);
+  // A las hojas de una versión anterior les faltan las últimas columnas
+  const hay = cab.filter(String).length;
+  if (n === 'Ejemplares' && hay >= 21 && hay < t && cab.slice(0, hay).join() === COLUMNAS[n].slice(0, hay).join()) {
+    h.getRange(1, hay + 1, 1, t - hay).setValues([COLUMNAS[n].slice(hay)]);
     cab = h.getRange(1, 1, 1, t).getDisplayValues()[0];
   }
   if (cab.join() !== COLUMNAS[n].join()) throw new Error('Las columnas de "' + n + '" no son las esperadas');
@@ -107,7 +110,7 @@ function guardar_(ss, n, filas) {
   comprobar_(h, n);
   const pos = posiciones_(h), nuevas = [];
   filas.forEach(function (o) {
-    if (!/^[LEA][\w-]{1,40}$/.test(o.id)) throw new Error('Identificador no válido');
+    if (!/^[LEAR][\w-]{1,40}$/.test(o.id)) throw new Error('Identificador no válido');
     const v = cols.map(function (c) { return texto_(o[c]); });
     if (pos[o.id]) h.getRange(pos[o.id], 1, 1, cols.length).setNumberFormat('@').setValues([v]);
     else nuevas.push(v);

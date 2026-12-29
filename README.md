@@ -26,3 +26,7 @@ Si ya habías instalado una versión anterior del script, pega de nuevo `Codigo.
 No cambies los nombres de las pestañas ni las columnas de la hoja.
 
 El lector de códigos es [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) (licencia MIT, en `vendor/`).
+
+## Revisión y préstamos
+
+Inicio › Revisión de biblioteca. El avance se guarda en la hoja (columna `visto` y pestaña `Revisiones`), así que se puede seguir en otro dispositivo. Necesita la última versión de `apps-script/Codigo.gs`: pegarla y publicar con Gestionar implementaciones › Editar › Versión nueva.
