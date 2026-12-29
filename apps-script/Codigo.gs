@@ -6,7 +6,7 @@
  * Sin la clave, la dirección no devuelve ningún dato.
  */
 const COLUMNAS = {
-  Libros: ['id','titulo','autor','serie','serie_num','estado','fecha_lectura','veces_leido','valoracion','etiquetas','portada','notas','actualizado'],
+  Libros: ['id','titulo','autor','serie','serie_num','estado','fecha_lectura','veces_leido','valoracion','etiquetas','portada','notas','actualizado','lecturas','reune'],
   Ejemplares: ['id','libro_id','isbn','formato','edicion','editorial','paginas','anio','coleccion','situacion','fecha_entrada','precision_entrada','origen_fecha','via','procedencia','precio','fecha_salida','precision_salida','sin_terminar','notas','actualizado','portada','prestado_a','fecha_prestamo','visto'],
   Control: ['id','inicio','actualizado'],
   Revisiones: ['id','inicio','fin','total','vistos','nuevos','recuperados','corregidos','perdidos','donados','prestados','sin_localizar','notas','actualizado']
@@ -80,7 +80,8 @@ function comprobar_(h, n) {
   let cab = h.getRange(1, 1, 1, t).getDisplayValues()[0];
   // A las hojas de una versión anterior les faltan las últimas columnas
   const hay = cab.filter(String).length;
-  if (n === 'Ejemplares' && hay >= 21 && hay < t && cab.slice(0, hay).join() === COLUMNAS[n].slice(0, hay).join()) {
+  const min = { Libros: 13, Ejemplares: 21 }[n];
+  if (min && hay >= min && hay < t && cab.slice(0, hay).join() === COLUMNAS[n].slice(0, hay).join()) {
     h.getRange(1, hay + 1, 1, t - hay).setValues([COLUMNAS[n].slice(hay)]);
     cab = h.getRange(1, 1, 1, t).getDisplayValues()[0];
   }

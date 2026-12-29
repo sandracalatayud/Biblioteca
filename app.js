@@ -9,6 +9,7 @@ let cola=cargar('cola',{libros:{},ejemplares:{},borrarLibros:[],borrarEjemplares
 db.control??=[];cola.control??={};db.revisiones??=[];cola.revisiones??={};
 let conRevision=cargar('conRevision',false); // la hoja ya tiene las columnas de revisión y préstamos
 let guionViejo=cargar('guionViejo',false);
+let conTomos=cargar('conTomos',false); // la hoja ya tiene las columnas lecturas y reune
 let ultima=cargar('ultima',''),sincronizando=false,errorSync='';
 const ESTADOS={pendiente:'Pendiente',leido:'Leído',abandonado:'Abandonado',no_empezado:'Sin empezar',no_terminado:'Sin terminar',coleccion:'Solo colección',sin_dato:'Sin dato'};
 const FORMATOS={'':'Sin indicar',blanda:'Tapa blanda',dura:'Tapa dura',digital:'Digital',audio:'Audiolibro'};
@@ -24,13 +25,30 @@ const MES='ene feb mar abr may jun jul ago sep oct nov dic'.split(' ');
 const fmt=f=>{const[y,m,d]=(f||'').split('-');return d?`${d}/${m}/${y}`:m?`${MES[m-1]||m} ${y}`:y};
 const libro=id=>db.libros.find(l=>l.id===id);
 const ejs=id=>db.ejemplares.filter(e=>e.libro_id===id);
-const esLeido=l=>l.estado==='leido'||+l.veces_leido>0;
+const propio=l=>l.estado==='leido'||+l.veces_leido>0;
+// Un tomo que reúne varios libros es otra edición de ellos: leído el tomo, leídos los libros, y al revés
+const reune=l=>(l.reune||'').split(',').map(libro).filter(Boolean);
+const tomosDe=l=>db.libros.filter(t=>(t.reune||'').split(',').includes(l.id));
+let _her=null;
+function heredadas(){
+  if(_her)return _her;const m=new Map();
+  for(const t of db.libros){if(!t.reune)continue;const P=reune(t);if(!P.length)continue;
+    if(propio(t))P.filter(x=>!propio(x)).forEach(x=>m.set(x.id,{f:t.fecha_lectura,de:[t]}));
+    else if(P.every(propio))m.set(t.id,{f:P.map(x=>x.fecha_lectura).sort().at(-1),de:P})}
+  return _her=m;
+}
+const esLeido=l=>propio(l)||heredadas().has(l.id),fLeido=l=>(propio(l)?l.fecha_lectura:heredadas().get(l.id)?.f)||'';
+// Tomo del que ya hay en casa alguno de sus libros: no cuenta como un libro más
+const repetido=l=>!!l.reune&&reune(l).some(x=>mios(x).length);
+// Todas las fechas de lectura, de la más antigua a la última. «lecturas» solo se rellena si hay más de una
+const lecturas=l=>!propio(l)||!l.fecha_lectura?[]:[...new Set([...(l.lecturas||'').split(',').filter(f=>/^\d{4}(-\d\d){0,2}$/.test(f)),l.fecha_lectura])].sort();
+const conLecturas=(L,veces)=>{L=[...L].sort();return{estado:'leido',fecha_lectura:L.at(-1)||'',lecturas:L.length>1?L.join():'',veces_leido:String(Math.max(1,L.length,veces))}};
 const mios=l=>ejs(l.id).filter(e=>e.situacion==='casa'&&e.coleccion==='biblioteca');
 function indice(){const m=new Map(db.libros.map(l=>[l.id,{l,e:[]}]));for(const e of db.ejemplares)m.get(e.libro_id)?.e.push(e);return[...m.values()].map(x=>({...x,casa:x.e.filter(e=>e.situacion==='casa'&&e.coleccion==='biblioteca')}))}
 function aviso(t){const a=$('#aviso');a.textContent=t;a.classList.add('on');clearTimeout(aviso.t);aviso.t=setTimeout(()=>a.classList.remove('on'),3500)}
 function poner(tipo,o){o.actualizado=new Date().toISOString();const a=db[tipo],i=a.findIndex(x=>x.id===o.id);i<0?a.push(o):a[i]=o;cola[tipo][o.id]=o;persistir()}
 function quitar(tipo,id){db[tipo]=db[tipo].filter(x=>x.id!==id);delete cola[tipo][id];cola[tipo==='libros'?'borrarLibros':'borrarEjemplares'].push(id);persistir()}
-function persistir(){guardar('db',db);guardar('cola',cola)}
+function persistir(){_her=null;guardar('db',db);guardar('cola',cola)}
 const nPend=()=>Object.keys(cola.libros).length+Object.keys(cola.ejemplares).length+Object.keys(cola.control).length+Object.keys(cola.revisiones).length+cola.borrarLibros.length+cola.borrarEjemplares.length;
 async function api(d){
   // text/plain evita la petición previa que Apps Script no admite
@@ -58,7 +76,7 @@ async function sincronizar(manual){
     const loc=new Map(db.ejemplares.filter(e=>e.portada).map(e=>[e.id,e.portada]));
     if(r.ejemplares.length)guardar('guionViejo',guionViejo=!('portada'in r.ejemplares[0]));
     db={libros:mezcla(r.libros,'libros','borrarLibros'),ejemplares:mezcla(r.ejemplares,'ejemplares','borrarEjemplares'),control:r.control?mezcla(r.control,'control','nada'):db.control,revisiones:r.revisiones?mezcla(r.revisiones,'revisiones','nada'):db.revisiones};
-    guardar('conRevision',conRevision=!!r.revisiones);
+    guardar('conRevision',conRevision=!!r.revisiones);if(r.libros.length)guardar('conTomos',conTomos='reune'in r.libros[0]);
     ultima=new Date().toISOString();guardar('ultima',ultima);
     // Portadas de ediciones elegidas antes de que la hoja tuviera esa columna
     if(guionViejo)db.ejemplares.forEach(e=>{if(!e.portada&&loc.has(e.id))e.portada=loc.get(e.id)});
@@ -136,16 +154,16 @@ const li=(l,et)=>`<li><a href="#/libro/${esc(l.id)}">${portada(l,undefined,'mini
 const carta=(l,E,pie='',cl='')=>`<a class="carta ${cl}" href="#/libro/${esc(l.id)}${clave(l,E)!==l.id?'/'+esc(E.id):''}" aria-label="${esc(l.titulo+', '+l.autor+(pie?'. '+pie:''))}">${portada(l,E)}${pie?`<span class="pie">${esc(pie)}</span>`:''}</a>`;
 const balda=(t,X,h)=>X.length?`<section><div class="cabeza"><h2>${t}</h2>${h?`<a href="${h}">Ver todos</a>`:''}</div><div class="balda">${X.join('')}</div></section>`:'';
 const vacio=()=>!db.libros.length&&!cfg.url?'<p>Aún no hay libros. Conecta tu hoja en <a href="#/ajustes">Ajustes</a> o añade el primero.</p>':'';
-const esPend=x=>x.casa.length&&!esLeido(x.l);
+const esPend=x=>x.casa.length&&!esLeido(x.l)&&!repetido(x.l);
 
 function inicio(){
-  const I=indice(),c=I.filter(x=>x.casa.length),le=c.filter(x=>esLeido(x.l)).length,pe=c.filter(esPend).length;
+  const I=indice(),c=I.filter(x=>x.casa.length),en=c.filter(x=>!repetido(x.l)),le=en.filter(x=>esLeido(x.l)).length,pe=c.filter(esPend).length;
   const A=antiguos(true).filter(x=>x.f);
   const N=c.flatMap(x=>x.casa.filter(e=>e.fecha_entrada&&e.precision_entrada!=='antes_de').map(e=>({l:x.l,e,f:e.fecha_entrada}))).sort((a,b)=>b.f.localeCompare(a.f)).slice(0,15);
-  const Z=c.filter(x=>x.l.fecha_lectura&&esLeido(x.l)).sort((a,b)=>b.l.fecha_lectura.localeCompare(a.l.fecha_lectura)).slice(0,15);
+  const Z=c.filter(x=>x.l.fecha_lectura&&propio(x.l)).sort((a,b)=>b.l.fecha_lectura.localeCompare(a.l.fecha_lectura)).slice(0,15);
   vista.innerHTML=`<h1 class="oculto">Mi biblioteca</h1>${vacio()}
   ${db.libros.length?`<div class="ini"><a class="pend" href="#/libros/pendientes"><b>${pe}</b><span>${pe===1?'libro pendiente':'libros pendientes'}</span><small>${pe>OBJETIVO?`Objetivo: ${OBJETIVO} como máximo. ${pe-OBJETIVO===1?'Te sobra 1':'Te sobran '+(pe-OBJETIVO)}`:`Objetivo cumplido: ${OBJETIVO} como máximo`}</small></a>
-  <a class="peq" href="#/libros/leidos"><b>${le}</b> leídos</a><a class="peq" href="#/libros/casa"><b>${c.length}</b> en casa</a>${resumenControl()}</div>`:''}
+  <a class="peq" href="#/libros/leidos"><b>${le}</b> leídos</a><a class="peq" href="#/libros/casa"><b>${en.length}</b> en casa</a>${resumenControl()}</div>`:''}
   ${enMarcha()?tarjetaRev():''}
   ${balda('Llevan más tiempo esperando',A.slice(0,15).map(x=>carta(x.l,x.e,textoEntrada(x.e))),'#/estanteria')}
   ${balda('Últimos en llegar',N.map(x=>carta(x.l,x.e,fmt(x.f))))}
@@ -171,15 +189,15 @@ function estanteria(){
 const nota=l=>+(l.valoracion||0),num=n=>String(n).replace('.',',');
 const estrellas=(n,cl='')=>`<span class="es ${cl}" role="img" aria-label="${num(n)} de 5 estrellas"><span>★★★★★</span><span class="on" style="width:${n*20}%">★★★★★</span></span>`;
 const principal=l=>{const E=ejs(l.id);return E.find(e=>e.situacion==='casa'&&e.coleccion==='biblioteca')||E.find(e=>e.situacion==='casa')||E[0]};
-const LECTURA={todos:['Todos',()=>true],pendientes:['Pendientes',x=>!esLeido(x.l)&&x.e.situacion==='casa'],leidos:['Leídos',x=>esLeido(x.l)],sinacabar:['Sin acabar',x=>!esLeido(x.l)&&(x.e.sin_terminar==='si'||x.l.estado==='abandonado')]};
+const LECTURA={todos:['Todos',()=>true],pendientes:['Pendientes',x=>!esLeido(x.l)&&x.e.situacion==='casa'&&!repetido(x.l)],leidos:['Leídos',x=>esLeido(x.l)],sinacabar:['Sin acabar',x=>!esLeido(x.l)&&(x.e.sin_terminar==='si'||x.l.estado==='abandonado')]};
 const DONDE={casa:['En casa',x=>x.e.situacion==='casa'&&x.e.coleccion==='biblioteca'],otros:['Otros',x=>x.e.situacion==='casa'&&x.e.coleccion==='otros'],donados:['Donados',x=>x.e.situacion==='donado'],perdidos:['Perdidos',x=>x.e.situacion==='perdido'],todo:['Todo',()=>true]};
-const RASGOS={varias:['Varias ediciones',x=>varias(x.l)],especial:['Edición especial',x=>!!x.e.edicion],serie:['De una serie',x=>!!x.l.serie],prestado:['Prestado',x=>prestado(x.e)],digital:['Digital',x=>x.e.formato==='digital']};
+const RASGOS={varias:['Varias ediciones',x=>varias(x.l)||!!x.l.reune||tomosDe(x.l).length>0],especial:['Edición especial',x=>!!x.e.edicion],serie:['De una serie',x=>!!x.l.serie],prestado:['Prestado',x=>prestado(x.e)],digital:['Digital',x=>x.e.formato==='digital']};
 const FALTA={portada:['Portada',x=>faltaPortada(x.l,x.e)],fecha:['Fecha de llegada',x=>x.e.precision_entrada!=='exacta'],origen:['Tienda o persona',x=>!x.e.procedencia],salida:['Fecha de donación',x=>x.e.situacion==='donado'&&!x.e.fecha_salida]};
 // Cada orden: nombre, valor (vacío = va al final), sentido inicial, textos de los dos sentidos y grupo
 const anio=f=>(f||'').slice(0,4),AZ=['De la A a la Z','De la Z a la A'],TIEMPO=['Antiguos primero','Recientes primero'];
 const ORDEN={
   llegada:['Año de llegada',x=>x.e.fecha_entrada,-1,TIEMPO,x=>anio(x.e.fecha_entrada)||'Sin fecha de llegada'],
-  lectura:['Año de lectura',x=>esLeido(x.l)?x.l.fecha_lectura:'',-1,TIEMPO,x=>esLeido(x.l)?anio(x.l.fecha_lectura)||'Leídos sin fecha':'Sin leer'],
+  lectura:['Año de lectura',x=>esLeido(x.l)?fLeido(x.l):'',-1,TIEMPO,x=>esLeido(x.l)?anio(fLeido(x.l))||'Leídos sin fecha':'Sin leer'],
   donacion:['Año de donación',x=>x.e.situacion==='donado'?x.e.fecha_salida:'',-1,TIEMPO,x=>x.e.situacion==='donado'?anio(x.e.fecha_salida)||'Donados sin fecha':'No donados'],
   titulo:['Título',x=>norm(x.l.titulo),1,AZ],
   autor:['Autor',x=>norm(x.l.autor),1,AZ,x=>x.l.autor||'Sin autor','Autores con un solo libro'],
@@ -204,7 +222,7 @@ function libros(f,extra){
   // f y extra llegan desde Inicio y Estadísticas: «pendientes», «todos/adq-2025», «todos/leido-2025»…
   const h=[f,extra].join('/');
   if(f&&preset!==h){preset=h;buscar='';fil={...sinFiltros(),ord:fil.ord,dir:fil.dir,...({pendientes:{lec:f},leidos:{lec:f},todos:{don:'todo'}}[f])}}
-  const[k,v]=(extra||'').split('-'),ex={adq:x=>x.e.fecha_entrada.startsWith(v)&&x.e.precision_entrada==='exacta',leido:x=>x.l.fecha_lectura.startsWith(v)&&esLeido(x.l)&&x.e===principal(x.l),via:x=>x.e.via===v,sin:x=>x.e.sin_terminar==='si'&&(x.e.fecha_salida.slice(0,4)||'Sin fecha')===v}[k];
+  const[k,v]=(extra||'').split('-'),ex={adq:x=>x.e.fecha_entrada.startsWith(v)&&x.e.precision_entrada==='exacta',leido:x=>lecturas(x.l).some(f=>f.startsWith(v))&&x.e===principal(x.l),via:x=>x.e.via===v,sin:x=>x.e.sin_terminar==='si'&&(x.e.fecha_salida.slice(0,4)||'Sin fecha')===v}[k];
   const et={adq:'Adquiridos en '+v,leido:'Leídos en '+v,via:'Cómo llegó: '+VIAS[v],sin:'Donados sin terminar: '+v}[k];
   const por=new Map(db.libros.map(l=>[l.id,l])),T=db.ejemplares.map(e=>({l:por.get(e.libro_id),e})).filter(x=>x.l&&(!ex||ex(x)));
   vista.innerHTML=`<h1>Libros</h1>${vacio()}<input id="q" type="search" autocomplete="off" aria-label="Buscar" placeholder="Título, autor, serie, tienda o ISBN" value="${esc(buscar)}">
@@ -222,7 +240,7 @@ function libros(f,extra){
     dc.innerHTML=`<h2>Lectura</h2>${seg('lec','Lectura',LECTURA)}<h2>Dónde está</h2>${seg('don','Dónde está',DONDE)}<h2>Características</h2>${tog('ras',RASGOS)}<h2>Cómo llegó</h2>${tog('via',Object.fromEntries(Object.entries(VIAS).filter(([k])=>k).map(([k,v])=>[k,[v]])))}
     <h2>Nota mínima</h2><div class="notas" role="group" aria-label="Nota mínima">${[1,2,3,4,5].map(n=>`<button data-g="nota" data-k="${n}" aria-pressed="${fil.nota===n}" aria-label="${n} o más" class="${n<=fil.nota?'on':''}">★</button>`).join('')}<span class="sec">${fil.nota?fil.nota===5?'5':fil.nota+' o más':'Cualquiera'}</span></div>
     <h2>Le falta</h2>${tog('falta',FALTA)}`;dc.scrollTop=st;
-    const R=ordenar(B.filter(x=>pasa(x,fil)),fil.ord,fil.dir),nl=new Set(R.map(x=>x.l.id)).size,to=R.length?0:cu({don:'todo'});
+    const R=ordenar(B.filter(x=>pasa(x,fil)),fil.ord,fil.dir),Ls=new Map(R.map(x=>[x.l.id,x.l])),nl=[...Ls.values()].filter(l=>!l.reune||!reune(l).some(x=>Ls.has(x.id))).length,to=R.length?0:cu({don:'todo'});
     const cn=nl+(nl===1?' libro':' libros');$('#n').textContent=cn+(R.length>nl?` en ${R.length} ediciones`:'');
     $('#dp').innerHTML=`<button id="qf" ${nf?'':'disabled'}>Quitar filtros</button><button class="pri" id="vr">Ver ${cn}</button>`;
     $('#ls').innerHTML=R.length?agrupar(R,fil.ord).map(([t,Y])=>`${t?`<div class="cabeza"><h2>${esc(t)}</h2><span class="sec">${Y.length}</span></div>`:''}<div class="rejilla">${Y.map(({l,e})=>{const fuera=e.situacion!=='casa',le=esLeido(l);
@@ -263,13 +281,35 @@ function normEj(e){
   e.precio=e.precio.replace(/[€\s]/g,'').replace(',','.');if(e.precio&&!/^\d+(\.\d+)?$/.test(e.precio)){aviso('El precio no es válido');return null}
   e.isbn=e.isbn.replace(/[^\dXx]/g,'');return e}
 
+const PASOS='<ol><li>Pega el <a href="https://github.com/sandracalatayud/Biblioteca/blob/main/apps-script/Codigo.gs" target="_blank" rel="noopener">código nuevo</a> en Apps Script y guarda.</li><li>Implementar &gt; Gestionar implementaciones &gt; Editar &gt; Versión nueva.</li></ol>';
+function faltaCodigo(z,para){
+  z.innerHTML=`<div class="ej"><p>Para ${para}, actualiza antes el código de tu hoja:</p>${PASOS}<div class="fila"><button class="pri">Ya lo he hecho</button></div></div>`;
+  z.querySelector('button').onclick=async()=>{aviso('Comprobando…');await sincronizar();if(conTomos){aviso('Listo, ya puedes seguir');z.innerHTML=''}else aviso(errorSync||'La hoja sigue con el código anterior')};
+}
+// Marcar un tomo como edición conjunta de otros libros de la lista
+function elegirTomo(l,cambia){
+  const z=$('#tz');if(cfg.url&&!conTomos){faltaCodigo(z,'unir un tomo con sus libros');return z.scrollIntoView({block:'nearest'})}
+  const S=new Set(reune(l).map(x=>x.id)),au=norm(l.autor);
+  z.innerHTML=`<form class="ej"><strong>¿Qué libros reúne este tomo?</strong><p class="sec">Contarán como ediciones de lo mismo: si has leído los libros, el tomo sale leído, y al revés.</p><input type="search" autocomplete="off" aria-label="Buscar libro" placeholder="Buscar por título o autor"><div class="tomo"></div><div class="fila"><button class="pri">Guardar</button></div></form>`;
+  const f=z.firstChild,q=f.querySelector('input'),ver=()=>{
+    const n=norm(q.value),X=db.libros.filter(x=>x.id!==l.id&&!x.reune&&(S.has(x.id)||(n?norm(x.titulo+' '+x.autor+' '+x.serie).includes(n):au&&norm(x.autor)===au)));
+    X.sort((a,b)=>S.has(b.id)-S.has(a.id)||a.titulo.localeCompare(b.titulo,'es'));
+    f.querySelector('.tomo').innerHTML=X.slice(0,40).map(x=>`<label class="ck op2"><input type="checkbox" value="${esc(x.id)}" ${S.has(x.id)?'checked':''}>${portada(x,undefined,'mini')}<span><strong>${esc(x.titulo)}</strong><span class="sec">${esc(x.autor)}</span></span></label>`).join('')||'<p class="sec">No hay libros con esa búsqueda.</p>'};
+  q.oninput=ver;f.onchange=e=>{if(e.target.type==='checkbox')S[e.target.checked?'add':'delete'](e.target.value)};
+  f.onsubmit=e=>{e.preventDefault();if(S.size===1)return aviso('Marca al menos dos libros');if(!S.size&&!l.reune)return aviso('Marca los libros que reúne');cambia({reune:[...S].join()})};
+  ver();z.scrollIntoView({block:'nearest'});
+}
+
 function ficha(id,eid){
   const l=libro(id);if(!l){vista.innerHTML='<h1>No encontrado</h1><a href="#/libros">Volver a los libros</a>';return}
-  const E=ejs(id),e0=E.find(e=>e.id===eid)||principal(l),mu=E.length>1,f=fuentes(l,e0||[])[0],enCasa=e0?.situacion==='casa',ot=E.filter(e=>e!==e0);
+  const E=ejs(id),e0=E.find(e=>e.id===eid)||principal(l),mu=E.length>1,f=fuentes(l,e0||[])[0],enCasa=e0?.situacion==='casa',LE=lecturas(l),sf=propio(l)?Math.max(+l.veces_leido||1,1)-LE.length:0,he=propio(l)?null:heredadas().get(id),RE=reune(l),TO=tomosDe(l),ot=E.filter(e=>e!==e0);
   vista.innerHTML=`<div class="hero">${f&&(PORTADA.test(l.portada)||PORTADA.test(e0?.portada)||typeof hallada[clave(l,e0)]==='string')?`<img class="fondo" src="${esc(f)}" alt="">`:''}${portada(l,e0||[],'gran')}<h1>${esc(l.titulo)}</h1><p>${esc(l.autor)}</p>${l.serie?`<p class="sec">${esc(l.serie)}${l.serie_num?', n.º '+esc(l.serie_num):''}</p>`:''}
-  <p class="estado">${esc(ESTADOS[l.estado]||'')}${esLeido(l)&&l.fecha_lectura?' · '+esc(fmt(l.fecha_lectura)):''}</p>
+  <p class="estado">${esLeido(l)?'Leído':esc(ESTADOS[l.estado]||'')}${esLeido(l)&&fLeido(l)?' · '+esc(fmt(fLeido(l))):''}</p>
   ${esLeido(l)||nota(l)?`<button id="nt" class="nota" aria-label="${nota(l)?`Tu nota: ${num(nota(l))} de 5. Cambiar`:'Poner nota'}">${estrellas(nota(l))}<b>${nota(l)?num(nota(l)):'Poner nota'}</b></button><div id="ne"></div>`:''}</div>
   ${enCasa&&!esLeido(l)?`<div class="fila centro"><button class="pri" id="fin">Lo he terminado</button></div>`:''}
+  <h2>Lecturas</h2>${LE.length?`<ul class="lista lec">${LE.map((f,i)=>`<li><div class="f"><span>${esc(fmt(f))}</span><button class="enl" data-f="${i}" aria-label="Cambiar la lectura de ${esc(fmt(f))}">Cambiar</button></div></li>`).join('')}</ul>`:''}
+  ${sf?`<p class="sec">${sf===1?(LE.length?'1 lectura más sin fecha.':'Leído, sin fecha.'):`${sf} lecturas ${LE.length?'más ':''}sin fecha.`}</p>`:!LE.length?`<p class="sec">${he?`Cuenta como leído por ${he.de.map(x=>`<a href="#/libro/${esc(x.id)}">${esc(x.titulo)}</a>`).join(', ')}.`:'Sin lecturas anotadas.'}</p>`:''}
+  <div class="fila"><button id="al">${sf&&!LE.length?'Poner fecha':'Añadir lectura'}</button></div><div id="lz"></div>
   <h2>${mu?'Esta edición':'Tu ejemplar'}</h2>
   ${(e0?[e0]:[]).map(e=>`<div class="ej" data-id="${esc(e.id)}"><strong>${estadoEj(e)}${e.edicion?' · '+esc(e.edicion):''}${e.coleccion==='otros'?' · Otros en casa':''}</strong>
    <p>${[e.via?VIAS[e.via]+(e.procedencia?(e.via==='regalado'?' por ':' en ')+e.procedencia:''):e.procedencia,textoEntrada(e),e.precio&&euros(+e.precio)].filter(Boolean).map(esc).join(' · ')}</p>
@@ -278,20 +318,31 @@ function ficha(id,eid){
    <p class="sec">${[e.formato&&FORMATOS[e.formato],e.editorial,e.isbn&&'ISBN '+e.isbn].filter(Boolean).map(esc).join(' · ')}</p>${e.notas?`<p class="sec">${esc(e.notas)}</p>`:''}${e.visto?`<p class="sec">Visto en casa el ${esc(fmt(diaDe(e.visto)))}</p>`:''}
    <div class="fila">${prestado(e)?'<button data-a="devuelto">Devuelto</button>':e.situacion==='casa'?'<button data-a="prestar">Prestar</button>':''}${e.situacion==='casa'?'<button data-a="donado">Donar</button><button data-a="perdido">Perdido</button>':'<button data-a="salida">Cambiar salida</button><button data-a="casa">Vuelve a casa</button>'}<button data-a="editar">Editar</button></div><div class="z"></div></div>`).join('')}
   ${mu?`<h2>${ot.length===1?'Tu otra edición':'Tus otras ediciones'}</h2><div class="rejilla">${ot.map(e=>carta(l,e,[e.edicion,estadoEj(e)].filter(Boolean).join(' · '),e.situacion==='casa'?'':'fuera')).join('')}</div>`:''}
-  <div class="fila"><a class="bt" href="#/anadir/${esc(id)}">Añadir otra edición</a><button id="cp">Cambiar portada</button></div><div id="pz"></div>
-  <details><summary>Lectura, título y notas</summary><form id="fl"><div class="dos"><div><label>Estado<select name="estado">${opc(ESTADOS,l.estado)}</select></label></div><div>${inFecha('fecha_lectura',l.fecha_lectura,'Última lectura')}</div>
-  <div><label>Veces leído<input name="veces_leido" inputmode="numeric" value="${esc(l.veces_leido||0)}"></label></div></div>
+  ${RE.length?`<div class="cabeza"><h2>Libros que reúne</h2><button class="enl" id="tm">Cambiar</button></div><div class="rejilla">${RE.map(x=>carta(x,principal(x)||{},esLeido(x)?'Leído':'')).join('')}</div>`:''}
+  ${TO.length?`<h2>También en este tomo</h2><div class="rejilla">${TO.map(x=>carta(x,principal(x)||{})).join('')}</div>`:''}
+  <div class="fila"><a class="bt" href="#/anadir/${esc(id)}">Añadir otra edición</a>${RE.length||TO.length?'':'<button id="tm">Reúne varios libros</button>'}<button id="cp">Cambiar portada</button></div><div id="tz"></div><div id="pz"></div>
+  <details><summary>Estado, título y notas</summary><form id="fl"><div class="dos"><div><label>Estado<select name="estado">${opc(ESTADOS,l.estado)}</select></label></div>  <div><label>Veces leído<input name="veces_leido" inputmode="numeric" value="${esc(l.veces_leido||0)}"></label></div></div>
   <label>Título<input name="titulo" required value="${esc(l.titulo)}"></label><label>Autor<input name="autor" value="${esc(l.autor)}"></label>
   <div class="dos"><div><label>Serie<input name="serie" value="${esc(l.serie)}"></label></div><div><label>Número<input name="serie_num" value="${esc(l.serie_num)}"></label></div></div>
   <label>Etiquetas<input name="etiquetas" value="${esc(l.etiquetas)}"></label><label>Notas<textarea name="notas" rows="3">${esc(l.notas)}</textarea></label><div class="fila"><button class="pri">Guardar</button></div></form></details>`;
   const cambia=o=>{poner('libros',{...libro(id),...o});aviso('Guardado');pintar();cambio()};
-  if($('#fin'))$('#fin').onclick=()=>cambia({estado:'leido',fecha_lectura:hoy(),veces_leido:String((+l.veces_leido||0)+1)});
+  if($('#fin'))$('#fin').onclick=()=>cambia(conLecturas([hoy()],1));
+  const editarLectura=i=>{
+    const z=$('#lz'),nueva=i<0;
+    z.innerHTML=`<form class="ej">${inFecha('f',nueva?'':LE[i],'¿Cuándo lo terminaste?')}<p class="sec">Vale solo el mes o el año.</p><div class="fila"><button class="pri">Guardar</button>${nueva?'<button type="button" data-h>Hoy</button>':'<button type="button" class="pel" data-q>Quitar</button>'}</div></form>`;
+    const f=z.firstChild,resto=LE.filter((_,k)=>k!==i),pon=(L,n)=>{if(L.length>1&&cfg.url&&!conTomos)return faltaCodigo(z,'guardar más de una lectura por libro');cambia(conLecturas(L,n))};
+    f.f.focus();f.onsubmit=ev=>{ev.preventDefault();const v=leerFecha(f.f.value);if(!v||v>hoy())return aviso(v?'Esa fecha todavía no ha llegado':'Escribe una fecha válida');if(resto.includes(v))return aviso('Esa lectura ya está anotada');pon([...resto,v],propio(l)?+l.veces_leido:1)};
+    if(nueva)f.querySelector('[data-h]').onclick=()=>{f.f.value=hoy().split('-').reverse().join('/')};
+    else f.querySelector('[data-q]').onclick=()=>pon(resto,+l.veces_leido-1)};
+  $('#al').onclick=()=>editarLectura(-1);
+  if($('.lec'))$('.lec').onclick=ev=>{const i=ev.target.dataset?.f;if(i)editarLectura(+i)};
+  if($('#tm'))$('#tm').onclick=()=>elegirTomo(l,cambia);
   $('#cp').onclick=()=>elegirPortada(l,e0);
   if($('#nt'))$('#nt').onclick=()=>{let n=nota(l);const z=$('#ne');if(z.innerHTML){z.innerHTML='';return}
     const ver=()=>{z.innerHTML=`<div class="notas">${[1,2,3,4,5].map(k=>`<button data-n="${k}" aria-label="${k} estrellas" class="${k<=n?'on':''}">★</button>`).join('')}</div><div class="fila centro"><button data-n="-" aria-label="Un cuarto menos">− ¼</button><b class="nv" role="status">${n?num(n):'Sin nota'}</b><button data-n="+" aria-label="Un cuarto más">+ ¼</button></div><div class="fila centro"><button class="pri" data-n="ok">Guardar nota</button></div>`};
     z.onclick=ev=>{const k=ev.target.dataset?.n;if(!k)return;if(k==='ok')return cambia({valoracion:n?String(n):''});n=k==='-'?Math.max(0,n-.25):k==='+'?Math.min(5,n+.25):+k;ver();z.querySelector(`[data-n="${k}"]`).focus({preventScroll:true})};ver()};
-  $('#fl').onsubmit=ev=>{ev.preventDefault();const d=leerForm(ev.target),x=leerFecha(d.fecha_lectura);if(x===null)return aviso('La fecha de lectura no es válida');d.fecha_lectura=x;
-    if(d.estado==='leido'&&!(+d.veces_leido>0))d.veces_leido='1';
+  $('#fl').onsubmit=ev=>{ev.preventDefault();const d=leerForm(ev.target);
+    if(d.estado==='leido')d.veces_leido=String(Math.max(+d.veces_leido||1,LE.length));
     if(d.estado!=='leido'&&l.estado==='leido')d.veces_leido='0';
     cambia(d)};
   vista.querySelectorAll('.ej').forEach(n=>n.onclick=ev=>{
@@ -408,7 +459,7 @@ function tarjetaRev(){
 function revision(sub){
   refrescarRev=null;
   if(cfg.url&&!conRevision){
-    vista.innerHTML=`<h1>Revisión de biblioteca</h1><p>Antes de empezar, actualiza el código de tu hoja para que el progreso se guarde en todos tus dispositivos:</p><ol><li>Pega el <a href="https://github.com/sandracalatayud/Biblioteca/blob/main/apps-script/Codigo.gs" target="_blank" rel="noopener">código nuevo</a> en Apps Script y guarda.</li><li>Implementar &gt; Gestionar implementaciones &gt; Editar &gt; Versión nueva.</li></ol><div class="fila"><button class="pri" id="com">Ya lo he hecho</button></div>`;
+    vista.innerHTML=`<h1>Revisión de biblioteca</h1><p>Antes de empezar, actualiza el código de tu hoja para que el progreso se guarde en todos tus dispositivos:</p>${PASOS}<div class="fila"><button class="pri" id="com">Ya lo he hecho</button></div>`;
     $('#com').onclick=async()=>{aviso('Comprobando…');await sincronizar();if(ruta()[0]!=='revision')return;conRevision?pintar():aviso(errorSync||'La hoja sigue con el código anterior')};return}
   const r=enMarcha();
   if(!r)return inicioRev();
@@ -554,8 +605,8 @@ const MESES='Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubr
 function movimientos(){
   const M=[];
   for(const{l,e}of indice()){
-    const B=e.filter(x=>x.coleccion==='biblioteca');if(!B.length)continue;
-    const le=esLeido(l),fl=le?l.fecha_lectura:'',m=f=>f.slice(0,7),ent=x=>x.precision_entrada==='exacta'?x.fecha_entrada:'';
+    const B=e.filter(x=>x.coleccion==='biblioteca');if(!B.length||repetido(l))continue;
+    const le=esLeido(l),fl=le?lecturas(l)[0]||fLeido(l):'',m=f=>f.slice(0,7),ent=x=>x.precision_entrada==='exacta'?x.fecha_entrada:'';
     const antes=(f,g)=>{const n=Math.min(f.length,g.length);return f.slice(0,n)<g.slice(0,n)};
     if(le&&!fl)continue;
     let dentro='';// fecha de entrada del ejemplar que lo mantiene pendiente
@@ -573,7 +624,7 @@ function movimientos(){
   }
   return M;
 }
-const sinLeer=()=>indice().filter(x=>x.casa.length&&!esLeido(x.l)).length;
+const sinLeer=()=>indice().filter(esPend).length;
 function control(){
   const Y=new Date().getFullYear(),M=movimientos(),R={},neto=y=>{const X=M.filter(x=>x.f.startsWith(y+''));return X.reduce((s,x)=>s+(x.t==='adq'?1:-1),0)};
   const man=Object.fromEntries((db.control||[]).filter(c=>/^\d+$/.test(c.inicio)).map(c=>[c.id.slice(1),+c.inicio]));
@@ -639,7 +690,7 @@ function datos(){
   vista.innerHTML=`<h1>Estadísticas</h1>${vacio()}
   ${db.libros.length?`<div class="cabeza"><h2>Control de pendientes</h2><a href="#/control">Ver por meses</a></div>${resumenControl()}`:''}
   <h2>Libros que han llegado cada año</h2>${barras(an(cu(adq,e=>e.fecha_entrada.slice(0,4))),String,y=>'#/libros/todos/adq-'+y)}
-  <h2>Leídos cada año</h2><p class="sec">Última lectura de los libros que son o han sido tuyos.</p>${barras(an(cu(db.libros.filter(esLeido),x=>x.fecha_lectura.slice(0,4))),String,y=>'#/libros/todos/leido-'+y)}
+  <h2>Leídos cada año</h2><p class="sec">Libros que son o han sido tuyos. Las relecturas cuentan en su año.</p>${barras(an(cu(db.libros.flatMap(x=>[...new Set(lecturas(x).map(f=>f.slice(0,4)))]),y=>y)),String,y=>'#/libros/todos/leido-'+y)}
   <h2>Cómo llegaron</h2>${barras(Object.entries(via).sort((a,b)=>b[1]-a[1]).map(([k,n])=>[VIAS[k]||k,n,k]),String,k=>'#/libros/todos/via-'+k)}<p class="sec">Has leído el ${leAd} % de lo que anotaste en tus libretas y en la app.</p>
   <h2>Donados sin terminar</h2><p>${st.length} de ${don.length} donados se fueron sin que los terminaras.</p>${barras(an(cu(st,e=>e.fecha_salida.slice(0,4)||'Sin fecha')),String,y=>'#/libros/todos/sin-'+y)}
   ${barras(Object.entries(es).sort((a,b)=>b[1]-a[1]))}
@@ -742,8 +793,8 @@ function ajustes(){
   $('#cs').onclick=exportar;
 }
 async function exportar(){
-  const H=['titulo','autor','serie','serie_num','estado','fecha_lectura','veces_leido','valoracion','etiquetas'],J=['isbn','formato','edicion','editorial','paginas','anio','coleccion','situacion','fecha_entrada','precision_entrada','via','procedencia','precio','fecha_salida','sin_terminar','prestado_a','fecha_prestamo','visto','notas'];
-  const q=v=>{v=String(v??'');if(/^[=+@-]/.test(v))v="'"+v;return'"'+v.replace(/"/g,'""')+'"'},t='\ufeff'+[[...H,...J],...db.ejemplares.map(e=>{const l=libro(e.libro_id)||{};return[...H.map(k=>l[k]),...J.map(k=>e[k])]})].map(r=>r.map(q).join(';')).join('\r\n');
+  const H=['titulo','autor','serie','serie_num','estado','fecha_lectura','lecturas','veces_leido','valoracion','etiquetas','reune'],J=['isbn','formato','edicion','editorial','paginas','anio','coleccion','situacion','fecha_entrada','precision_entrada','via','procedencia','precio','fecha_salida','sin_terminar','prestado_a','fecha_prestamo','visto','notas'];
+  const q=v=>{v=String(v??'');if(/^[=+@-]/.test(v))v="'"+v;return'"'+v.replace(/"/g,'""')+'"'},t='\ufeff'+[[...H,...J],...db.ejemplares.map(e=>{const l=libro(e.libro_id)||{};return[...H.map(k=>k==='reune'?reune(l).map(x=>x.titulo).join(' + '):l[k]),...J.map(k=>e[k])]})].map(r=>r.map(q).join(';')).join('\r\n');
   const f=new File([t],`biblioteca-${hoy()}.csv`,{type:'text/csv'});
   if(navigator.canShare?.({files:[f]}))try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}
   const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
