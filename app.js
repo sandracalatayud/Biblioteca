@@ -637,7 +637,8 @@ function control(){
   let a=base??Y,v=base?man[base]:sinLeer()-neto(Y);const pon=(y,i,c)=>R[y]={y,ini:i,calc:c,fin:i+neto(y),M:M.filter(x=>x.f.startsWith(y+''))};
   pon(a,v,!base);
   for(let y=a+1;y<=Y;y++)pon(y,man[y]??R[y-1].fin,man[y]==null);
-  for(let y=a-1;y>=2020;y--)pon(y,man[y]??R[y+1].ini-neto(y),man[y]==null);
+  const y0=Math.min(2020,...M.filter(x=>x.t==='adq').map(x=>+x.f.slice(0,4)));// año del primer libro con fecha de llegada
+  for(let y=a-1;y>=y0;y--)pon(y,man[y]??R[y+1].ini-neto(y),man[y]==null);
   return R;
 }
 // Objetivo de pendientes en casa, y diferencia con el inicio del año a partir de la cual vas bien o mal
@@ -666,7 +667,7 @@ function pantallaControl(y){
   const R=control(),Y=new Date().getFullYear(),r=R[y]||R[Y],F=meses(r),s=q=>r.M.filter(x=>x.t===q).length,cur=r.y===Y;
   vista.innerHTML=`<h1>Control de pendientes</h1><div class="chips" role="group" aria-label="Año">${Object.keys(R).sort((a,b)=>b-a).map(k=>`<a href="#/control/${k}" ${+k===r.y?'aria-current="true"':''}>${k}</a>`).join('')}</div>
   <div class="cifras"><div><b>${r.ini}</b> empecé con</div><div><b>${r.fin}</b> ${cur?'tengo ahora':'terminé con'}</div><div><b>${signo(r.fin-r.ini)}</b> diferencia</div></div>
-  ${r.calc?`<p class="sec">El inicio está calculado con las fechas guardadas. Si no coincide con tu libreta, cámbialo abajo.</p>`:''}${linea(r,F)}
+  ${r.calc?`<p class="sec">El inicio está calculado con las fechas guardadas. ${r.y<2020?'Es aproximado, porque hay libros sin fecha de llegada o de donación.':'Si no coincide con tu libreta, cámbialo abajo.'}</p>`:''}${linea(r,F)}
   <table class="ctl"><thead><tr><th scope="col">Mes</th><th scope="col">Leídos</th><th scope="col">Donados</th><th scope="col">Adquiridos</th><th scope="col">Total</th></tr></thead><tbody>
   ${F.map((f,i)=>{const h=f.lei.length+f.don.length+f.adq.length;return`<tr><th scope="row">${h?`<button data-i="${i}" aria-expanded="false">${f.k}</button>`:f.k}</th><td>${f.lei.length||'–'}</td><td>${f.don.length||'–'}</td><td>${f.adq.length||'–'}</td><td><b>${f.tot}</b></td></tr>`}).join('')}
   </tbody><tfoot><tr><th scope="row">Año</th><td>${s('lei')}</td><td>${s('don')}</td><td>${s('adq')}</td><td><b>${r.fin}</b></td></tr></tfoot></table>
@@ -757,13 +758,13 @@ const SERIES=[['pe','Pendientes'],['adq','Adquiridos'],['lei','Leídos'],['don',
 const historico=()=>Object.values(control()).sort((a,b)=>a.y-b.y).map(r=>({y:r.y,ini:r.ini,pe:r.fin,...Object.fromEntries(['adq','lei','don'].map(k=>[k,r.M.filter(x=>x.t===k).length]))}));
 function pintarHistorico(z){
   const H=historico(),W=Math.max(280,Math.round(z.clientWidth)),A=W<600?270:340,n=H.length,iz=34,de=16,ar=14,ab=26,m=Math.max(...H.flatMap(h=>SERIES.map(([k])=>h[k])),10),ps=[5,10,20,25,50,100,200].find(s=>m/s<=5)||500,to=Math.ceil(m/ps)*ps;
-  const x=i=>n>1?iz+12+i*(W-iz-de-24)/(n-1):W/2,y=v=>ar+(1-v/to)*(A-ar-ab),paso=n>1?x(1)-x(0):W;let sel=n-1;
+  const x=i=>n>1?iz+12+i*(W-iz-de-24)/(n-1):W/2,y=v=>ar+(1-v/to)*(A-ar-ab),paso=n>1?x(1)-x(0):W,fijo=H.findIndex(h=>h.y===2019);let sel=n-1;// hasta 2019 los pendientes son aproximados
   const ver=()=>{const h=H[sel];z.innerHTML=`<p class="ley4" role="status"><strong>${h.y}</strong>${SERIES.map(([k,t])=>`<span class="${k}">${t} <b>${h[k]}</b></span>`).join('')}</p>
   <svg viewBox="0 0 ${W} ${A}" role="img" aria-label="Pendientes, adquiridos, leídos y donados de ${H[0].y} a ${H.at(-1).y}. Las cifras están en la tabla de abajo.">
   ${Array.from({length:to/ps+1},(_,i)=>i*ps).map(v=>`<line class="ref" x1="${iz}" x2="${W-de}" y1="${y(v)}" y2="${y(v)}"/><text x="${iz-8}" y="${y(v)+4}" text-anchor="end">${v}</text>`).join('')}
   <line class="cur" x1="${x(sel)}" x2="${x(sel)}" y1="${ar}" y2="${A-ab}"/>
-  ${H.map((h,i)=>`<text x="${x(i)}" y="${A-6}" text-anchor="middle" class="${i===sel?'on':''}">${h.y}</text>`).join('')}
-  ${[...SERIES].reverse().map(([k])=>`<g class="${k}"><polyline points="${H.map((h,i)=>x(i).toFixed(1)+','+y(h[k]).toFixed(1)).join(' ')}"/>${H.map((h,i)=>`<circle cx="${x(i)}" cy="${y(h[k])}" r="${i===sel?5:3.5}"/>`).join('')}</g>`).join('')}
+  ${H.map((h,i)=>`<text x="${x(i)}" y="${A-6}" text-anchor="middle" class="${i===sel?'on':''}">${paso<36?"’"+String(h.y).slice(2):h.y}</text>`).join('')}
+  ${[...SERIES].reverse().map(([k])=>`<g class="${k}">${(k==='pe'&&fijo>0?[[0,fijo+1,'apr'],[fijo,n,'']]:[[0,n,'']]).map(([a,b,c])=>`<polyline class="${c}" points="${H.slice(a,b).map((h,i)=>x(a+i).toFixed(1)+','+y(h[k]).toFixed(1)).join(' ')}"/>`).join('')}${H.map((h,i)=>`<circle cx="${x(i)}" cy="${y(h[k])}" r="${i===sel?5:3.5}"/>`).join('')}</g>`).join('')}
   ${H.map((h,i)=>`<rect data-i="${i}" x="${x(i)-paso/2}" y="0" width="${paso}" height="${A}"/>`).join('')}</svg>`};
   ver();z.onclick=z.onpointermove=e=>{const i=e.target.dataset?.i;if(i!=null&&+i!==sel){sel=+i;ver()}};
 }
@@ -776,7 +777,7 @@ function datosGlobal(){
   const pct=(n,d)=>Math.round(n/(d||1)*100)+' %',obras=db.libros.filter(x=>propio(x)||!x.reune).length;
   const aut=porTotal(contar(le,x=>x.autor)).slice(0,10),xA=contar(adq,e=>e.fecha_entrada.slice(0,4)),xL=contar(db.libros.flatMap(x=>[...new Set(lecturas(x).map(f=>f.slice(0,4)))]),y=>y);
   return`<div class="cifras cuatro ancho">${casilla(le.length,'leídos',`${pct(le.length,obras)} de ${cuantos(obras,'libro','libros')}`)}${casilla(E.length,'ejemplares en total','contando cada edición')}${casilla(don.length,'donados',`${pct(don.length,E.length)} de los ejemplares`)}${casilla(miles(pag),'páginas leídas')}</div>
-  ${(H=>gr('Tus pendientes a lo largo de los años',`<p>De ${H[0].ini} al empezar ${H[0].y} a ${H.at(-1).pe} ahora.${sinLeer()!==H.at(-1).pe?` En Inicio salen ${sinLeer()} porque el control parte de una cifra anotada a mano.`:''}</p><p class="sec">Pendientes al cerrar cada año, y lo que entró y salió de ellos. Toca un año para ver sus cifras.</p><div id="his"></div>${tablaHistorico()}<p class="sec">Solo cuentan los libros que pasaron por tus pendientes; por eso los leídos pueden ser menos que en otros gráficos. Los perdidos sin leer van con los donados.</p>`,'ancho'))(historico())}
+  ${(H=>gr('Tus pendientes a lo largo de los años',`<p>${(m=>`Tu máximo fue de ${m.pe}, al cerrar ${m.y}. Ahora tienes ${H.at(-1).pe}.`)(H.reduce((a,h)=>h.pe>a.pe?h:a))}${sinLeer()!==H.at(-1).pe?` En Inicio salen ${sinLeer()} porque el control parte de una cifra anotada a mano.`:''}</p><p class="sec">Pendientes al cerrar cada año, y lo que entró y salió de ellos. Toca un año para ver sus cifras.${H[0].y<2019?' Hasta 2019, los pendientes son aproximados (línea discontinua): hay libros sin fecha de llegada o de donación.':''}</p><div id="his"></div>${tablaHistorico()}<p class="sec">Solo cuentan los libros que pasaron por tus pendientes; por eso los leídos pueden ser menos que en otros gráficos. Los perdidos sin leer van con los donados.</p>`,'ancho'))(historico())}
   <section class="gr"><div class="cabeza"><h2>Control de pendientes</h2><a href="#/control">Ver por meses</a></div>${resumenControl()}</section>
   ${gr('Adquiridos y leídos cada año',comparar(xA,xL))}
   ${le.some(nota)?gr('Tus notas',barrasNota(le)):''}
