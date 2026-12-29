@@ -748,7 +748,7 @@ function datosAnio(y,ant){
 function comparar(A,L){
   const Y=[...new Set([...Object.keys(A),...Object.keys(L)])].sort().reverse(),m=Math.max(...Y.map(y=>Math.max(A[y]||0,L[y]||0)),1),mas=Y.filter(y=>(L[y]||0)>(A[y]||0)).length;
   const b=(n,c)=>`<span class="b ${c}"><i style="width:calc((100% - 34px)*${(n/m).toFixed(4)})"></i><b>${n}</b></span>`;
-  return`<p>En ${mas} de ${cuantos(Y.length,'año','años')} leíste más libros de los que adquiriste.</p><p class="ley"><span class="a">Adquiridos</span><span class="l">Leídos</span></p>
+  return`<p>En ${mas} de ${cuantos(Y.length,'año','años')} leíste más libros de los que adquiriste.</p><p class="sec">Las relecturas cuentan en su año. Toca un año para verlo en detalle.</p><p class="ley"><span class="a">Adquiridos</span><span class="l">Leídos</span></p>
   <ul class="comp">${Y.map(y=>`<li><a href="#/datos/${y}" aria-label="${y}: ${A[y]||0} adquiridos, ${L[y]||0} leídos"><span class="k">${y}</span><span class="v">${b(A[y]||0,'a')}${b(L[y]||0,'l')}</span></a></li>`).join('')}</ul>`;
 }
 function datosGlobal(){
@@ -761,8 +761,6 @@ function datosGlobal(){
   return`<div class="cifras cuatro ancho">${casilla(le.length,'leídos')}${casilla(E.length,'ejemplares en total')}${casilla(don.length,'donados')}${casilla(miles(pag),'páginas leídas')}</div>
   <section class="gr"><div class="cabeza"><h2>Control de pendientes</h2><a href="#/control">Ver por meses</a></div>${resumenControl()}</section>
   ${gr('Adquiridos y leídos cada año',comparar(xA,xL))}
-  ${gr('Libros que han llegado cada año',barras(porAnio(xA),String,y=>'#/libros/todos/adq-'+y))}
-  ${gr('Leídos cada año',`<p class="sec">Libros que son o han sido tuyos. Las relecturas cuentan en su año.</p>${barras(porAnio(xL),String,y=>'#/libros/todos/leido-'+y)}`)}
   ${le.some(nota)?gr('Tus notas',barrasNota(le)):''}
   ${gr('Cómo llegaron',barras(porTotal(via).map(([k,n])=>[VIAS[k]||k,n,k]),String,k=>'#/libros/todos/via-'+k)+`<p class="sec">Has leído el ${leAd} % de lo que anotaste en tus libretas y en la app.</p>`)}
   ${gr('Donados sin terminar',`<p>${st.length} de ${don.length} donados se fueron sin que los terminaras.</p>${barras(porAnio(contar(st,e=>e.fecha_salida.slice(0,4)||'Sin fecha')),String,y=>'#/libros/todos/sin-'+y)}${barras(porTotal(es))}`)}
