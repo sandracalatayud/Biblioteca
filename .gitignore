@@ -1,0 +1,6 @@
+# Los datos personales nunca se suben
+*.csv
+*.xlsx
+*.json
+!manifest.json
+.DS_Store

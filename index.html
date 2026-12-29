@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://www.googleapis.com https://openlibrary.org; object-src 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Biblioteca">
+<meta name="theme-color" content="#fdf6ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#2b2427" media="(prefers-color-scheme: dark)">
+<title>Mi biblioteca</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main id="vista"></main>
+<nav id="nav" aria-label="Secciones">
+  <a href="#/inicio">Inicio</a><a href="#/libros">Libros</a><a href="#/anadir" class="mas">Añadir</a><a href="#/datos">Datos</a><a href="#/ajustes">Ajustes</a>
+</nav>
+<div id="aviso" role="status" aria-live="polite"></div>
+<script src="vendor/zxing-reader.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
