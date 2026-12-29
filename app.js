@@ -65,7 +65,7 @@ async function sincronizar(manual){
     if(manual)aviso('Sincronizado');
   }catch(e){errorSync=e instanceof TypeError?'Sin conexión con la hoja':e.message;if(manual)aviso(errorSync)}
   sincronizando=false;
-  if(PRINCIPALES.includes(ruta()[0])&&!vista.contains(document.activeElement?.closest?.('input,select,textarea')))pintar();
+  if(PRINCIPALES.includes(ruta()[0])&&!$('dialog[open]')&&!vista.contains(document.activeElement?.closest?.('input,select,textarea')))pintar();
 }
 const cambio=()=>sincronizar();
 // La app no registra lecturas en curso: los que venían así de StoryGraph pasan a pendientes, o a leídos si era una relectura
@@ -191,7 +191,7 @@ function agrupar(X,o){
   return[...A,...(S.length?[[A.length?uno:'',S]]:[]),...Z];
 }
 const sinFiltros=()=>({lec:'todos',don:'casa',via:[],ras:[],falta:[],nota:0,ord:'llegada',dir:-1});
-let buscar='',fil=sinFiltros(),panel=false,preset='';
+let buscar='',fil=sinFiltros(),preset='';
 function libros(f,extra){
   // f y extra llegan desde Inicio y Estadísticas: «pendientes», «todos/adq-2025», «todos/leido-2025»…
   const h=[f,extra].join('/');
@@ -200,22 +200,23 @@ function libros(f,extra){
   const et={adq:'Adquiridos en '+v,leido:'Leídos en '+v,via:'Cómo llegó: '+VIAS[v],sin:'Donados sin terminar: '+v}[k];
   const por=new Map(db.libros.map(l=>[l.id,l])),T=db.ejemplares.map(e=>({l:por.get(e.libro_id),e})).filter(x=>x.l&&(!ex||ex(x)));
   vista.innerHTML=`<h1>Libros</h1>${vacio()}<input id="q" type="search" autocomplete="off" aria-label="Buscar" placeholder="Título, autor, serie, tienda o ISBN" value="${esc(buscar)}">
-  ${et?`<p class="ex"><strong>${esc(et)}</strong><a href="#/libros/casa">Quitar</a></p>`:''}<div id="fil"></div><p class="sec" id="n" role="status"></p><div id="ls"></div>`;
+  ${et?`<p class="ex"><strong>${esc(et)}</strong><a href="#/libros/casa">Quitar</a></p>`:''}<div id="fil"></div><dialog id="dlg" aria-label="Filtros"><div class="cabeza"><h2>Filtros</h2><button id="cer" class="enl">Cerrar</button></div><div id="dc"></div><div class="pie-d" id="dp"></div></dialog><p class="sec" id="n" role="status"></p><div id="ls"></div>`;
   const pasa=(x,o)=>LECTURA[o.lec][1](x)&&DONDE[o.don][1](x)&&(!o.via.length||o.via.includes(x.e.via))&&o.ras.every(r=>RASGOS[r][1](x))&&o.falta.every(r=>FALTA[r][1](x))&&nota(x.l)>=o.nota;
   const texto=()=>{const q=norm(buscar);return q?T.filter(x=>norm([x.l.titulo,x.l.autor,x.l.serie,x.l.etiquetas,x.e.isbn,x.e.procedencia,x.e.edicion].join(' ')).includes(q)):T};
   const ver=()=>{
     const B=texto(),cu=o=>B.filter(x=>pasa(x,{...fil,...o})).length,mas=fil.via.length+fil.ras.length+fil.falta.length+(fil.nota?1:0);
     const seg=(g,t,O)=>`<div class="seg" role="group" aria-label="${t}">${Object.entries(O).map(([k,o])=>`<button data-g="${g}" data-k="${k}" aria-pressed="${fil[g]===k}">${o[0]}</button>`).join('')}</div>`;
     const tog=(g,O)=>`<div class="tog">${Object.entries(O).map(([k,o])=>{const on=fil[g].includes(k),c=cu({[g]:on?fil[g]:g==='via'?[k]:[...fil[g],k]});return`<button data-g="${g}" data-k="${k}" aria-pressed="${on}" ${c||on?'':'disabled'}>${o[0]??o}<span>${c}</span></button>`}).join('')}</div>`;
-    $('#fil').innerHTML=`<h2>Lectura</h2>${seg('lec','Lectura',LECTURA)}<h2>Dónde está</h2>${seg('don','Dónde está',DONDE)}
-    <div class="barra"><button id="mas" aria-expanded="${panel}">${panel?'Menos filtros':'Más filtros'}${mas?` (${mas})`:''}</button></div>
-    ${panel?`<div class="panel"><h2>Características</h2>${tog('ras',RASGOS)}<h2>Cómo llegó</h2>${tog('via',Object.fromEntries(Object.entries(VIAS).filter(([k])=>k).map(([k,v])=>[k,[v]])))}
-    <h2>Nota mínima</h2><div class="notas" role="group" aria-label="Nota mínima">${[1,2,3,4,5].map(n=>`<button data-g="nota" data-k="${n}" aria-pressed="${fil.nota===n}" aria-label="${n} o más" class="${n<=fil.nota?'on':''}">★</button>`).join('')}<span class="sec">${fil.nota?fil.nota===5?'5':fil.nota+' o más':'Cualquiera'}</span></div>
-    <h2>Le falta</h2>${tog('falta',FALTA)}<div class="fila"><button class="pri" id="vr">Ver resultados</button></div></div>`:''}
-    ${mas||fil.lec!=='todos'||fil.don!=='casa'?'<button id="qf" class="enl">Quitar filtros</button>':''}
+    const act=[fil.lec!=='todos'&&LECTURA[fil.lec][0],DONDE[fil.don][0],...fil.ras.map(k=>RASGOS[k][0]),...fil.via.map(k=>VIAS[k]),fil.nota&&'★ '+fil.nota+(fil.nota<5?' o más':''),...fil.falta.map(k=>'Falta '+FALTA[k][0].toLowerCase())].filter(Boolean),nf=mas+(fil.lec!=='todos')+(fil.don!=='casa');
+    $('#fil').innerHTML=`<div class="barra"><button id="mas" aria-haspopup="dialog">Filtros${nf?` (${nf})`:''}</button><span class="sec">${esc(act.join(' · '))}</span></div>
     <div class="barra orden"><label>Ordenar por<select id="ord">${Object.entries(ORDEN).map(([k,o])=>`<option value="${k}" ${k===fil.ord?'selected':''}>${o[0]}</option>`).join('')}</select></label><button id="dir" aria-label="Cambiar sentido: ${ORDEN[fil.ord][3][fil.dir>0?0:1]}">${fil.dir>0?'↑':'↓'} ${ORDEN[fil.ord][3][fil.dir>0?0:1]}</button></div>`;
+    const dc=$('#dc'),st=dc.scrollTop;
+    dc.innerHTML=`<h2>Lectura</h2>${seg('lec','Lectura',LECTURA)}<h2>Dónde está</h2>${seg('don','Dónde está',DONDE)}<h2>Características</h2>${tog('ras',RASGOS)}<h2>Cómo llegó</h2>${tog('via',Object.fromEntries(Object.entries(VIAS).filter(([k])=>k).map(([k,v])=>[k,[v]])))}
+    <h2>Nota mínima</h2><div class="notas" role="group" aria-label="Nota mínima">${[1,2,3,4,5].map(n=>`<button data-g="nota" data-k="${n}" aria-pressed="${fil.nota===n}" aria-label="${n} o más" class="${n<=fil.nota?'on':''}">★</button>`).join('')}<span class="sec">${fil.nota?fil.nota===5?'5':fil.nota+' o más':'Cualquiera'}</span></div>
+    <h2>Le falta</h2>${tog('falta',FALTA)}`;dc.scrollTop=st;
     const R=ordenar(B.filter(x=>pasa(x,fil)),fil.ord,fil.dir),nl=new Set(R.map(x=>x.l.id)).size,to=R.length?0:cu({don:'todo'});
-    $('#n').textContent=nl+(nl===1?' libro':' libros')+(R.length>nl?` en ${R.length} ediciones`:'');
+    const cn=nl+(nl===1?' libro':' libros');$('#n').textContent=cn+(R.length>nl?` en ${R.length} ediciones`:'');
+    $('#dp').innerHTML=`<button id="qf" ${nf?'':'disabled'}>Quitar filtros</button><button class="pri" id="vr">Ver ${cn}</button>`;
     $('#ls').innerHTML=R.length?agrupar(R,fil.ord).map(([t,Y])=>`${t?`<div class="cabeza"><h2>${esc(t)}</h2><span class="sec">${Y.length}</span></div>`:''}<div class="rejilla">${Y.map(({l,e})=>{const fuera=e.situacion!=='casa',le=esLeido(l);
       const pie=[fil.ord==='llegada'&&e.precision_entrada==='antes_de'&&'o antes',fil.ord==='serie'&&l.serie&&l.serie_num&&'N.º '+l.serie_num,fil.ord==='paginas'&&e.paginas&&e.paginas+' págs.',varias(l)&&e.edicion,fuera&&(fil.don==='donados'?fmt(e.fecha_salida)||'Sin fecha':SITUACION[e.situacion]),le&&(nota(l)?'★ '+num(nota(l)):'Leído')].filter(Boolean).join(' · ');
       return carta(l,e,pie,fuera&&fil.don==='todo'?'fuera':'')}).join('')}</div>`).join(''):`<div class="nada"><p>No hay libros con estos filtros${fil.don==='casa'?' en casa':''}.</p>${to?`<button data-g="don" data-k="todo">Ver ${to} en todo el histórico</button>`:''}</div>`;
@@ -223,11 +224,13 @@ function libros(f,extra){
   $('#q').oninput=e=>{buscar=e.target.value;ver()};
   vista.onchange=e=>{if(e.target.id==='ord'){fil.ord=e.target.value;fil.dir=ORDEN[fil.ord][2];if(fil.ord==='donacion'&&fil.don!=='todo')fil.don='donados';ver();$('#ord').focus({preventScroll:true})}};
   vista.onclick=e=>{
+    if(e.target.id==='dlg')return e.target.close();// toque fuera del cuadro
     const b=e.target.closest('button');if(!b||!$('#fil'))return;const{g,k}=b.dataset;
-    if(b.id==='mas')panel=!panel;else if(b.id==='vr')panel=false;else if(b.id==='dir')fil.dir=-fil.dir;else if(b.id==='qf')fil={...sinFiltros(),ord:fil.ord,dir:fil.dir};
+    if(b.id==='mas'){$('#dlg').showModal();return}if(b.id==='vr'||b.id==='cer'){$('#dlg').close();return}
+    if(b.id==='dir')fil.dir=-fil.dir;else if(b.id==='qf')fil={...sinFiltros(),ord:fil.ord,dir:fil.dir};
     else if(g==='nota')fil.nota=fil.nota===+k?0:+k;else if(Array.isArray(fil[g]))fil[g]=fil[g].includes(k)?fil[g].filter(x=>x!==k):[...fil[g],k];
     else if(g)fil[g]=k;else return;
-    ver();((b.id?$('#'+b.id):vista.querySelector(`#fil [data-g="${g}"][data-k="${k}"]`))||$('#mas'))?.focus({preventScroll:true});
+    ver();((b.id?$('#'+b.id):vista.querySelector(`#dc [data-g="${g}"][data-k="${k}"]`))||$('#mas'))?.focus({preventScroll:true});
   };
   ver();
 }
