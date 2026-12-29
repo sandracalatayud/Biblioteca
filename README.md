@@ -21,6 +21,8 @@ En el repositorio: **Settings > Pages > Deploy from a branch > main > / (root)**
 
 Las portadas se buscan por ISBN en Amazon y Open Library. En la ficha de cada libro, **Cambiar portada** permite elegir otra o hacer una foto.
 
+Si ya habías instalado una versión anterior del script, pega de nuevo `Codigo.gs` y publica con **Implementar > Gestionar implementaciones > Editar > Versión nueva**. La dirección y la clave no cambian.
+
 No cambies los nombres de las pestañas ni las columnas de la hoja.
 
 El lector de códigos es [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) (licencia MIT, en `vendor/`).

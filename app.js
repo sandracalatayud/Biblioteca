@@ -6,6 +6,7 @@ const guardar=(k,v)=>localStorage.setItem(K+k,JSON.stringify(v));
 let cfg=cargar('cfg',{url:'',clave:''});
 let db=cargar('db',{libros:[],ejemplares:[]});
 let cola=cargar('cola',{libros:{},ejemplares:{},borrarLibros:[],borrarEjemplares:[]});
+db.control??=[];cola.control??={};
 let ultima=cargar('ultima',''),sincronizando=false,errorSync='';
 const ESTADOS={pendiente:'Pendiente',leyendo:'Leyendo',pausa:'En pausa',leido:'Leído',abandonado:'Abandonado',no_empezado:'Sin empezar',no_terminado:'Sin terminar',coleccion:'Solo colección',sin_dato:'Sin dato'};
 const FORMATOS={'':'Sin indicar',blanda:'Tapa blanda',dura:'Tapa dura',digital:'Digital',audio:'Audiolibro'};
@@ -28,7 +29,7 @@ function aviso(t){const a=$('#aviso');a.textContent=t;a.classList.add('on');clea
 function poner(tipo,o){o.actualizado=new Date().toISOString();const a=db[tipo],i=a.findIndex(x=>x.id===o.id);i<0?a.push(o):a[i]=o;cola[tipo][o.id]=o;persistir()}
 function quitar(tipo,id){db[tipo]=db[tipo].filter(x=>x.id!==id);delete cola[tipo][id];cola[tipo==='libros'?'borrarLibros':'borrarEjemplares'].push(id);persistir()}
 function persistir(){guardar('db',db);guardar('cola',cola)}
-const nPend=()=>Object.keys(cola.libros).length+Object.keys(cola.ejemplares).length+cola.borrarLibros.length+cola.borrarEjemplares.length;
+const nPend=()=>Object.keys(cola.libros).length+Object.keys(cola.ejemplares).length+Object.keys(cola.control).length+cola.borrarLibros.length+cola.borrarEjemplares.length;
 async function api(d){
   // text/plain evita la petición previa que Apps Script no admite
   const r=await fetch(cfg.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({clave:cfg.clave,...d})});
@@ -43,15 +44,15 @@ async function sincronizar(manual){
   try{
     if(nPend()){
       const f=JSON.parse(JSON.stringify(cola));
-      await api({accion:'guardar',libros:Object.values(f.libros),ejemplares:Object.values(f.ejemplares),borrarLibros:f.borrarLibros,borrarEjemplares:f.borrarEjemplares});
-      for(const t of['libros','ejemplares'])for(const id in f[t])if(cola[t][id]?.actualizado===f[t][id].actualizado)delete cola[t][id];
+      const g=await api({accion:'guardar',control:Object.values(f.control),libros:Object.values(f.libros),ejemplares:Object.values(f.ejemplares),borrarLibros:f.borrarLibros,borrarEjemplares:f.borrarEjemplares});
+      for(const t of['libros','ejemplares',...(g.control?['control']:[])])for(const id in f[t])if(cola[t][id]?.actualizado===f[t][id].actualizado)delete cola[t][id];
       for(const t of['borrarLibros','borrarEjemplares'])cola[t]=cola[t].filter(x=>!f[t].includes(x));
       persistir();
     }
     const r=await api({accion:'leer'});
     // Lo que se haya cambiado mientras tanto prevalece sobre lo recibido
-    const mezcla=(a,t,b)=>{const m=new Map(a.map(x=>[x.id,x]));for(const x of Object.values(cola[t]))m.set(x.id,x);for(const id of cola[b])m.delete(id);return[...m.values()]};
-    db={libros:mezcla(r.libros,'libros','borrarLibros'),ejemplares:mezcla(r.ejemplares,'ejemplares','borrarEjemplares')};
+    const mezcla=(a,t,b)=>{const m=new Map(a.map(x=>[x.id,x]));for(const x of Object.values(cola[t]))m.set(x.id,x);for(const id of cola[b]||[])m.delete(id);return[...m.values()]};
+    db={libros:mezcla(r.libros,'libros','borrarLibros'),ejemplares:mezcla(r.ejemplares,'ejemplares','borrarEjemplares'),control:r.control?mezcla(r.control,'control','nada'):db.control};
     ultima=new Date().toISOString();guardar('ultima',ultima);persistir();
     if(manual)aviso('Sincronizado');
   }catch(e){errorSync=e instanceof TypeError?'Sin conexión con la hoja':e.message;if(manual)aviso(errorSync)}
@@ -79,23 +80,23 @@ function portada(l,E=ejs(l.id),extra=''){
 function siguiente(i){
   const r=JSON.parse(i.dataset.f||'[]'),id=i.dataset.l,l=libro(id);
   if(r.length){i.dataset.f=JSON.stringify(r.slice(1));i.src=r[0];return}
-  i.remove();if(navigator.onLine&&l&&!l.portada){hallada[id]=Date.now();recordar()}
+  i.remove();if(navigator.onLine&&l){hallada[id]=Date.now();recordar()}
 }
 const recordar=()=>{clearTimeout(recordar.t);recordar.t=setTimeout(()=>guardar('portadas',hallada),500)};
 document.addEventListener('error',e=>{if(e.target.dataset?.l)siguiente(e.target)},true);
 document.addEventListener('load',e=>{const i=e.target;if(!i.dataset?.l)return;
   if(i.naturalWidth<20)return siguiente(i); // Amazon devuelve una imagen de 1 píxel si no la tiene
-  i.classList.add('ok');const l=libro(i.dataset.l);if(l&&!l.portada&&hallada[l.id]!==i.src){hallada[l.id]=i.src;recordar()}},true);
+  i.classList.add('ok');const l=libro(i.dataset.l);if(l?.portada&&hallada[l.id]){delete hallada[l.id];recordar()}if(l&&!l.portada&&hallada[l.id]!==i.src){hallada[l.id]=i.src;recordar()}},true);
 
 /* ---------- Vistas ---------- */
 const ruta=()=>(location.hash.replace(/^#\//,'')||'inicio').split('/');
-const PRINCIPALES=['inicio','libros','estanteria','datos','ajustes'];
+const PRINCIPALES=['inicio','libros','estanteria','datos','ajustes','control'];
 let parar=()=>{};
 function pintar(){
   parar();parar=()=>{};
   const[r,a,b]=ruta().map(decodeURIComponent);
-  document.querySelectorAll('#nav a').forEach(x=>x.hash==='#/'+(r==='estanteria'?'inicio':r)?x.setAttribute('aria-current','page'):x.removeAttribute('aria-current'));
-  ({inicio,libros,anadir,estanteria,datos,ajustes,libro:ficha}[r]||inicio)(a,b);
+  document.querySelectorAll('#nav a').forEach(x=>x.hash==='#/'+(({estanteria:'inicio',control:'datos'})[r]||r)?x.setAttribute('aria-current','page'):x.removeAttribute('aria-current'));
+  ({inicio,libros,anadir,estanteria,datos,ajustes,control:pantallaControl,portadas,libro:ficha}[r]||inicio)(a,b);
 }
 addEventListener('hashchange',()=>{scrollTo(0,0);pintar()});
 const li=(l,et)=>`<li><a href="#/libro/${esc(l.id)}">${portada(l,undefined,'mini')}<span class="t"><strong>${esc(l.titulo)}</strong><span class="sec">${esc(l.autor)}</span></span><span class="et">${et}</span></a></li>`;
@@ -111,10 +112,12 @@ function inicio(){
   const Z=c.filter(x=>x.l.fecha_lectura&&esLeido(x.l)).sort((a,b)=>b.l.fecha_lectura.localeCompare(a.l.fecha_lectura)).slice(0,15);
   vista.innerHTML=`<h1 class="oculto">Mi biblioteca</h1>${vacio()}
   <div class="cifras"><a href="#/libros/pendientes"><b>${pe}</b> pendientes</a><a href="#/libros/leidos"><b>${le}</b> leídos</a><a href="#/libros/casa"><b>${c.length}</b> en casa</a></div>
+  ${resumenControl()}
   ${balda('Leyendo ahora',L.map(x=>carta(x.l,x.e)))}
   ${balda('Llevan más tiempo esperando',A.slice(0,15).map(x=>carta(x.l,por.get(x.l.id),textoEntrada(x.e))),'#/estanteria')}
   ${balda('Últimos en llegar',N.map(x=>carta(x.l,x.e,fmt(x.f))))}
   ${balda('Últimos leídos',Z.map(x=>carta(x.l,x.e,fmt(x.l.fecha_lectura))),'#/libros/leidos')}
+  ${(n=>n?`<p><a class="bt" href="#/portadas">Completar ${n} ${n===1?'portada':'portadas'}</a></p>`:'')(db.libros.length?sinPortada().length:0)}
   ${nPend()||errorSync?`<p class="sec">${nPend()?nPend()+' cambios sin enviar a la hoja. ':''}<span class="av">${esc(errorSync)}</span></p>`:''}`;
 }
 const textoEntrada=e=>!e.fecha_entrada||e.precision_entrada==='desconocida'?'Sin fecha':({antes_de:'antes de ',aproximada:'aprox. '}[e.precision_entrada]||'')+fmt(e.fecha_entrada);
@@ -220,17 +223,116 @@ function ficha(id){
       fin({situacion:s,fecha_salida:f,precision_salida:f?'exacta':'desconocida',sin_terminar:don&&t!=='leido'?'si':''})}
   });
 }
-async function elegirPortada(l,E,cambia){
-  const z=$('#pz');z.innerHTML=`<div class="ej"><div class="fila"><button class="pri" id="pf">Hacer o elegir una foto</button><button id="pq">Quitar la elegida</button></div><input id="pa" type="file" accept="image/*" hidden><label>O pega la dirección de una imagen<input id="pu" type="url" placeholder="https://…"></label><div id="pr"><p class="sec">Buscando portadas…</p></div></div>`;
-  $('#pf').onclick=()=>$('#pa').click();$('#pq').onclick=()=>{delete hallada[l.id];recordar();cambia({portada:''})};
-  $('#pu').onchange=e=>/^https:\/\//.test(e.target.value)&&PORTADA.test(e.target.value)?cambia({portada:e.target.value}):aviso('La dirección debe empezar por https://');
-  $('#pa').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const b=await createImageBitmap(f),k=Math.min(1,300/b.width),c=document.createElement('canvas');c.width=b.width*k;c.height=b.height*k;c.getContext('2d').drawImage(b,0,0,c.width,c.height);
-    let q=.8,u;do{u=c.toDataURL('image/jpeg',q);q-=.1}while(u.length>45000&&q>.2);if(u.length>45000)return aviso('La foto pesa demasiado. Recórtala antes');cambia({portada:u})}catch{aviso('No he podido leer la foto')}};
-  const t=encodeURIComponent(l.titulo),a=encodeURIComponent(l.autor.split(' ').at(-1)||'');
+async function reducir(f){
+  const b=await createImageBitmap(f),k=Math.min(1,300/b.width),c=document.createElement('canvas');c.width=b.width*k;c.height=b.height*k;c.getContext('2d').drawImage(b,0,0,c.width,c.height);
+  let q=.8,u;do{u=c.toDataURL('image/jpeg',q);q-=.1}while(u.length>45000&&q>.2);return u.length>45000?null:u;
+}
+async function propuestas(l){
+  const t=encodeURIComponent(l.titulo.split(/[:([]/)[0].trim()||l.titulo),a=encodeURIComponent(l.autor.split(' ').at(-1)||'');
   const[o,g]=await Promise.all([pide(`https://openlibrary.org/search.json?limit=12&fields=cover_i&title=${t}&author=${a}`),pide(`https://www.googleapis.com/books/v1/volumes?maxResults=12&country=ES&q=intitle:${t}+inauthor:${a}`)]);
-  const U=[...new Set([...(o?.docs||[]).filter(d=>d.cover_i>0).map(d=>`https://covers.openlibrary.org/b/id/${+d.cover_i}-L.jpg`),...(g?.items||[]).map(d=>d.volumeInfo?.imageLinks?.thumbnail?.replace(/^http:/,'https:')).filter(Boolean)])].filter(u=>PORTADA.test(u));
-  const r=$('#pr');if(!r)return;r.innerHTML=U.length?`<div class="rejilla">${U.map((u,i)=>`<button class="op" data-i="${i}" aria-label="Portada ${i+1}"><img src="${esc(u)}" alt=""></button>`).join('')}</div>`:'<p class="sec">No he encontrado otras portadas. Usa una foto.</p>';
-  r.onclick=e=>{const b=e.target.closest('[data-i]');if(b)cambia({portada:U[b.dataset.i]})};
+  return[...new Set([...(g?.items||[]).map(d=>d.volumeInfo?.imageLinks?.thumbnail?.replace(/^http:/,'https:')).filter(Boolean),...(o?.docs||[]).filter(d=>d.cover_i>0).map(d=>`https://covers.openlibrary.org/b/id/${+d.cover_i}-L.jpg`)])].filter(u=>PORTADA.test(u));
+}
+// Selector común a la ficha y a «Completar portadas». elige(dirección) guarda la portada.
+async function selector(z,l,elige){
+  z.innerHTML=`<div id="pr"><p class="sec">Buscando portadas…</p></div><div class="fila"><button id="pf">Hacer foto</button><button id="pp">Pegar imagen</button><a class="bt" target="_blank" rel="noopener" href="https://www.google.com/search?udm=2&q=${encodeURIComponent('portada libro '+l.titulo+' '+l.autor)}">Buscar en Google</a></div><input id="pa" type="file" accept="image/*" hidden>
+  <p class="sec">En Google, mantén pulsada la imagen, elige Copiar y vuelve aquí para pegarla.</p>`;
+  const usar=async f=>{try{const u=await reducir(f);u?elige(u):aviso('La imagen pesa demasiado. Recórtala antes')}catch{aviso('No he podido leer la imagen')}};
+  $('#pf').onclick=()=>$('#pa').click();$('#pa').onchange=e=>e.target.files[0]&&usar(e.target.files[0]);
+  $('#pp').onclick=async()=>{try{
+    for(const i of await navigator.clipboard.read()){const k=i.types.find(x=>x.startsWith('image/'));if(k)return usar(await i.getType(k));
+      if(i.types.includes('text/plain')){const u=(await(await i.getType('text/plain')).text()).trim();if(/^https:/.test(u)&&PORTADA.test(u))return elige(u)}}
+    aviso('No hay ninguna imagen copiada')}catch{aviso('No he podido pegar. Permite el acceso al portapapeles')}};
+  const r=z.querySelector('#pr'),U=await propuestas(l);if(!r.isConnected)return;
+  r.innerHTML=U.length?`<p class="sec">Toca la tuya.</p><div class="rejilla">${U.map((u,i)=>`<button class="op" data-i="${i}" aria-label="Portada ${i+1}"><img src="${esc(u)}" alt=""></button>`).join('')}</div>`:'<p class="sec">No he encontrado propuestas para este libro.</p>';
+  r.querySelectorAll('img').forEach(i=>{const fuera=()=>{i.parentElement.remove();if(!r.querySelector('.op'))r.innerHTML='<p class="sec">No he encontrado propuestas para este libro.</p>'};i.onerror=fuera;i.onload=()=>i.naturalWidth<20&&fuera()});
+  r.onclick=e=>{const b=e.target.closest('[data-i]');if(b)elige(U[b.dataset.i])};
+}
+function elegirPortada(l,E,cambia){
+  const z=$('#pz');z.innerHTML='<div class="ej"><div id="ps"></div><button id="pq">Quitar la portada actual</button></div>';
+  $('#pq').onclick=()=>{delete hallada[l.id];recordar();cambia({portada:l.portada?'':'ninguna'})};
+  selector($('#ps'),l,u=>cambia({portada:u}));
+}
+const sinPortada=()=>indice().filter(({l,e})=>e.length&&(l.portada?!PORTADA.test(l.portada)||typeof hallada[l.id]==='number':typeof hallada[l.id]!=='string'&&!fuentes(l,e).length))
+  .sort((a,b)=>b.casa.length-a.casa.length||a.l.titulo.localeCompare(b.l.titulo,'es'));
+let saltados=new Set();
+function portadas(){
+  const X=sinPortada(),C=X.filter(x=>!saltados.has(x.l.id)),x=C[0];
+  if(!x){vista.innerHTML=`<h1>Completar portadas</h1><p>${X.length?`Has saltado ${X.length}.`:'Todos tus libros tienen portada.'}</p>${X.length?'<button id="otra">Volver a verlos</button>':'<a class="bt" href="#/inicio">Ir a Inicio</a>'}`;if($('#otra'))$('#otra').onclick=()=>{saltados.clear();portadas()};return}
+  vista.innerHTML=`<h1>Completar portadas</h1><p class="sec" role="status">${C.length===1?'Queda 1 libro':`Quedan ${C.length} libros`}</p><div class="ahora">${portada(x.l,x.e,'mini')}<div><strong>${esc(x.l.titulo)}</strong><div class="sec">${esc(x.l.autor)}${x.casa.length?'':' · Ya no está en casa'}</div></div><button id="sal">Saltar</button></div><div id="ps"></div>`;
+  $('#sal').onclick=()=>{saltados.add(x.l.id);portadas()};
+  selector($('#ps'),x.l,u=>{delete hallada[x.l.id];recordar();poner('libros',{...libro(x.l.id),portada:u});aviso('Portada guardada');scrollTo(0,0);portadas();cambio()});
+}
+
+/* ---------- Control de pendientes por años ---------- */
+const MESES='Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubre Noviembre Diciembre'.split(' ');
+// Un libro entra al llegar sin leer (no cuenta otra edición de uno que ya está en casa) y sale al leerlo, donarlo o perderlo
+function movimientos(){
+  const M=[];
+  for(const{l,e}of indice()){
+    const B=e.filter(x=>x.coleccion==='biblioteca');if(!B.length)continue;
+    const le=esLeido(l),fl=le?l.fecha_lectura:'',m=f=>f.slice(0,7),ent=x=>x.precision_entrada==='exacta'?x.fecha_entrada:'';
+    const antes=(f,g)=>{const n=Math.min(f.length,g.length);return f.slice(0,n)<g.slice(0,n)};
+    if(le&&!fl)continue;
+    let dentro='';// fecha de entrada del ejemplar que lo mantiene pendiente
+    const O=[...B].sort((a,b)=>ent(a).localeCompare(ent(b)));
+    O.forEach((x,i)=>{
+      const f=ent(x);if(fl&&f&&antes(fl,f))return;
+      const otro=O.slice(0,i).some(y=>y.situacion==='casa'||(y.fecha_salida&&f&&!antes(y.fecha_salida,f)));
+      if(!otro&&f)M.push({t:'adq',f:m(f),l});
+      if(!otro)dentro=x;
+    });
+    if(!dentro)continue;
+    const fuera=B.every(x=>x.situacion!=='casa'),s=B.map(x=>x.fecha_salida).sort().at(-1);
+    if(fl&&!(fuera&&s&&antes(s,fl)))M.push({t:'lei',f:m(fl),l});
+    else if(fuera&&s)M.push({t:'don',f:m(s),l});
+  }
+  return M;
+}
+const sinLeer=()=>indice().filter(x=>x.casa.length&&!esLeido(x.l)).length;
+function control(){
+  const Y=new Date().getFullYear(),M=movimientos(),R={},neto=y=>{const X=M.filter(x=>x.f.startsWith(y+''));return X.reduce((s,x)=>s+(x.t==='adq'?1:-1),0)};
+  const man=Object.fromEntries((db.control||[]).filter(c=>/^\d+$/.test(c.inicio)).map(c=>[c.id.slice(1),+c.inicio]));
+  const base=Object.keys(man).map(Number).filter(y=>y<=Y).sort().at(-1);
+  // Sin ninguna cifra anotada, se parte de los que hay hoy sin leer
+  let a=base??Y,v=base?man[base]:sinLeer()-neto(Y);const pon=(y,i,c)=>R[y]={y,ini:i,calc:c,fin:i+neto(y),M:M.filter(x=>x.f.startsWith(y+''))};
+  pon(a,v,!base);
+  for(let y=a+1;y<=Y;y++)pon(y,man[y]??R[y-1].fin,man[y]==null);
+  for(let y=a-1;y>=2020;y--)pon(y,man[y]??R[y+1].ini-neto(y),man[y]==null);
+  return R;
+}
+const signo=n=>n>0?'+'+n:n<0?'−'+-n:'0';
+function meses(r){
+  const Y=new Date().getFullYear(),u=r.y===Y?new Date().getMonth()+1:12;let t=r.ini;
+  const F=[],sm=r.M.filter(x=>x.f.length<7);
+  if(sm.length)F.push(['Sin mes',sm]);
+  for(let m=1;m<=u;m++)F.push([MESES[m-1],r.M.filter(x=>x.f===r.y+'-'+String(m).padStart(2,'0'))]);
+  return F.map(([k,X])=>{const c=q=>X.filter(x=>x.t===q),o={k,lei:c('lei'),don:c('don'),adq:c('adq')};t+=o.adq.length-o.lei.length-o.don.length;return{...o,tot:t}});
+}
+function linea(r,F){
+  const P=[r.ini,...F.map(f=>f.tot)],a=Math.min(...P),b=Math.max(...P),W=340,H=120,n=F.some(f=>f.k==='Sin mes')?13:12,x=i=>14+i*(W-28)/n,y=v=>24+(b===a?.5:(b-v)/(b-a))*(H-48);
+  const q=P.length-1;
+  return`<svg class="linea" viewBox="0 0 ${W} ${H}" role="img" aria-label="Pendientes: de ${r.ini} a ${r.fin}"><line x1="14" x2="${W-14}" y1="${y(r.ini)}" y2="${y(r.ini)}" class="ref"/><polyline points="${P.map((v,i)=>x(i).toFixed(1)+','+y(v).toFixed(1)).join(' ')}"/>
+  ${P.map((v,i)=>`<g><title>${i?F[i-1].k:'Inicio'}: ${v}</title><circle cx="${x(i)}" cy="${y(v)}" r="12" class="toca"/><circle cx="${x(i)}" cy="${y(v)}" r="${i===0||i===q?5:3}"/></g>`).join('')}
+  <text x="${x(0)}" y="${y(P[0])-11}">${P[0]}</text>${q?`<text x="${x(q)}" y="${y(P[q])-11}" text-anchor="${q>n-1?'end':'middle'}">${P[q]}</text>`:''}</svg>`;
+}
+function resumenControl(){
+  const Y=new Date().getFullYear(),r=control()[Y];if(!r||!db.libros.length)return'';
+  return`<a class="tbr" href="#/control/${Y}"><span><b>${r.ini}</b>empecé ${Y}</span><span><b>${r.fin}</b>ahora</span><span><b>${signo(r.fin-r.ini)}</b>${r.fin<=r.ini?'vas bajando':'va subiendo'}</span></a>`;
+}
+function pantallaControl(y){
+  const R=control(),Y=new Date().getFullYear(),r=R[y]||R[Y],F=meses(r),s=q=>r.M.filter(x=>x.t===q).length,cur=r.y===Y;
+  vista.innerHTML=`<h1>Control de pendientes</h1><div class="chips" role="group" aria-label="Año">${Object.keys(R).sort((a,b)=>b-a).map(k=>`<a href="#/control/${k}" ${+k===r.y?'aria-current="true"':''}>${k}</a>`).join('')}</div>
+  <div class="cifras"><div><b>${r.ini}</b> empecé con</div><div><b>${r.fin}</b> ${cur?'tengo ahora':'terminé con'}</div><div><b>${signo(r.fin-r.ini)}</b> diferencia</div></div>
+  ${r.calc?`<p class="sec">El inicio está calculado con las fechas guardadas. Si no coincide con tu libreta, cámbialo abajo.</p>`:''}${linea(r,F)}
+  <table class="ctl"><thead><tr><th scope="col">Mes</th><th scope="col">Leídos</th><th scope="col">Donados</th><th scope="col">Adquiridos</th><th scope="col">Total</th></tr></thead><tbody>
+  ${F.map((f,i)=>{const h=f.lei.length+f.don.length+f.adq.length;return`<tr><th scope="row">${h?`<button data-i="${i}" aria-expanded="false">${f.k}</button>`:f.k}</th><td>${f.lei.length||'–'}</td><td>${f.don.length||'–'}</td><td>${f.adq.length||'–'}</td><td><b>${f.tot}</b></td></tr>`}).join('')}
+  </tbody><tfoot><tr><th scope="row">Año</th><td>${s('lei')}</td><td>${s('don')}</td><td>${s('adq')}</td><td><b>${r.fin}</b></td></tr></tfoot></table>
+  <p class="sec">Toca un mes para ver sus libros. No cuentan las ediciones nuevas de libros que ya tienes. Los perdidos sin leer se suman a los donados.</p>
+  ${cur&&sinLeer()!==r.fin?`<p class="sec">En la app hay ${sinLeer()} libros en casa sin terminar, ${Math.abs(sinLeer()-r.fin)} ${sinLeer()>r.fin?'más':'menos'} que en este control.</p>`:''}
+  <form id="ci"><label>Empecé ${r.y} con<input name="inicio" inputmode="numeric" value="${r.calc?'':r.ini}" placeholder="${r.ini} (calculado)"></label><div class="fila"><button class="pri">Guardar</button></div></form>`;
+  $('#ci').onsubmit=e=>{e.preventDefault();const v=e.target.inicio.value.trim();if(v&&!/^\d{1,5}$/.test(v))return aviso('Escribe solo un número');poner('control',{id:'A'+r.y,inicio:v});aviso('Guardado');pintar();cambio()};
+  $('.ctl').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;const tr=b.closest('tr'),ab=b.getAttribute('aria-expanded')==='true';b.setAttribute('aria-expanded',String(!ab));if(ab)return tr.nextElementSibling.remove();
+    const f=F[b.dataset.i];tr.insertAdjacentHTML('afterend',`<tr class="det"><td colspan="5">${[['Leídos','lei'],['Donados','don'],['Adquiridos','adq']].filter(([,q])=>f[q].length).map(([t,q])=>`<p class="sec">${t}</p><div class="rejilla">${f[q].map(x=>carta(x.l)).join('')}</div>`).join('')}</td></tr>`)};
 }
 
 /* ---------- Estadísticas ---------- */
@@ -247,6 +349,7 @@ function datos(){
   const pr=cu(E.filter(e=>e.procedencia),e=>e.procedencia),tot=ga.reduce((s,e)=>s+ +e.precio,0);
   const leAd=(()=>{const s=E.filter(e=>e.coleccion==='biblioteca'&&e.via),n=s.filter(e=>l.get(e.libro_id)&&esLeido(l.get(e.libro_id))).length;return s.length?Math.round(n/s.length*100):0})();
   vista.innerHTML=`<h1>Estadísticas</h1>${vacio()}
+  ${db.libros.length?`<div class="cabeza"><h2>Control de pendientes</h2><a href="#/control">Ver por meses</a></div>${resumenControl()}`:''}
   <h2>Libros que han llegado cada año</h2>${barras(an(cu(adq,e=>e.fecha_entrada.slice(0,4))),String,y=>'#/libros/todos/adq-'+y)}
   <h2>Leídos cada año</h2><p class="sec">Última lectura de los libros que son o han sido tuyos.</p>${barras(an(cu(db.libros.filter(esLeido),x=>x.fecha_lectura.slice(0,4))),String,y=>'#/libros/todos/leido-'+y)}
   <h2>Cómo llegaron</h2>${barras(Object.entries(via).sort((a,b)=>b[1]-a[1]).map(([k,n])=>[VIAS[k]||k,n,k]),String,k=>'#/libros/todos/via-'+k)}<p class="sec">Has leído el ${leAd} % de lo que anotaste en tus libretas y en la app.</p>

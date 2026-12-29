@@ -7,7 +7,8 @@
  */
 const COLUMNAS = {
   Libros: ['id','titulo','autor','serie','serie_num','estado','fecha_lectura','veces_leido','valoracion','etiquetas','portada','notas','actualizado'],
-  Ejemplares: ['id','libro_id','isbn','formato','edicion','editorial','paginas','anio','coleccion','situacion','fecha_entrada','precision_entrada','origen_fecha','via','procedencia','precio','fecha_salida','precision_salida','sin_terminar','notas','actualizado']
+  Ejemplares: ['id','libro_id','isbn','formato','edicion','editorial','paginas','anio','coleccion','situacion','fecha_entrada','precision_entrada','origen_fecha','via','procedencia','precio','fecha_salida','precision_salida','sin_terminar','notas','actualizado'],
+  Control: ['id','inicio','actualizado']
 };
 
 function configurar() {
@@ -45,15 +46,16 @@ function doPost(e) {
     bloqueo = LockService.getScriptLock();
     bloqueo.waitLock(20000);
     if (p.accion === 'leer') {
-      return json_({ ok: true, libros: leer_(ss, 'Libros'), ejemplares: leer_(ss, 'Ejemplares') });
+      return json_({ ok: true, libros: leer_(ss, 'Libros'), ejemplares: leer_(ss, 'Ejemplares'), control: leer_(ss, 'Control') });
     }
     if (p.accion === 'guardar') {
       guardar_(ss, 'Libros', p.libros || []);
       guardar_(ss, 'Ejemplares', p.ejemplares || []);
+      guardar_(ss, 'Control', p.control || []);
       borrar_(ss, 'Ejemplares', p.borrarEjemplares || []);
       borrar_(ss, 'Libros', p.borrarLibros || []);
       SpreadsheetApp.flush();
-      return json_({ ok: true });
+      return json_({ ok: true, control: true });
     }
     return json_({ ok: false, error: 'accion' });
   } catch (err) {
@@ -63,13 +65,20 @@ function doPost(e) {
   }
 }
 
+// Control se crea sola si la hoja es de una versión anterior.
+function hoja_(ss, n) {
+  let h = ss.getSheetByName(n);
+  if (!h && n === 'Control') { h = ss.insertSheet(n); h.appendRow(COLUMNAS[n]); }
+  return h;
+}
+
 function comprobar_(h, n) {
   const cab = h.getRange(1, 1, 1, COLUMNAS[n].length).getDisplayValues()[0];
   if (cab.join() !== COLUMNAS[n].join()) throw new Error('Las columnas de "' + n + '" no son las esperadas');
 }
 
 function leer_(ss, n) {
-  const h = ss.getSheetByName(n);
+  const h = hoja_(ss, n);
   comprobar_(h, n);
   if (h.getLastRow() < 2) return [];
   return h.getRange(2, 1, h.getLastRow() - 1, COLUMNAS[n].length).getDisplayValues()
@@ -87,11 +96,11 @@ function leer_(ss, n) {
 
 function guardar_(ss, n, filas) {
   if (!filas.length) return;
-  const h = ss.getSheetByName(n), cols = COLUMNAS[n];
+  const h = hoja_(ss, n), cols = COLUMNAS[n];
   comprobar_(h, n);
   const pos = posiciones_(h), nuevas = [];
   filas.forEach(function (o) {
-    if (!/^[LE][\w-]{1,40}$/.test(o.id)) throw new Error('Identificador no válido');
+    if (!/^[LEA][\w-]{1,40}$/.test(o.id)) throw new Error('Identificador no válido');
     const v = cols.map(function (c) { return texto_(o[c]); });
     if (pos[o.id]) h.getRange(pos[o.id], 1, 1, cols.length).setNumberFormat('@').setValues([v]);
     else nuevas.push(v);
