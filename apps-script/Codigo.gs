@@ -7,7 +7,7 @@
  */
 const COLUMNAS = {
   Libros: ['id','titulo','autor','serie','serie_num','estado','fecha_lectura','veces_leido','valoracion','etiquetas','portada','notas','actualizado'],
-  Ejemplares: ['id','libro_id','isbn','formato','edicion','editorial','paginas','anio','coleccion','situacion','fecha_entrada','precision_entrada','origen_fecha','via','procedencia','precio','fecha_salida','precision_salida','sin_terminar','notas','actualizado'],
+  Ejemplares: ['id','libro_id','isbn','formato','edicion','editorial','paginas','anio','coleccion','situacion','fecha_entrada','precision_entrada','origen_fecha','via','procedencia','precio','fecha_salida','precision_salida','sin_terminar','notas','actualizado','portada'],
   Control: ['id','inicio','actualizado']
 };
 
@@ -73,7 +73,14 @@ function hoja_(ss, n) {
 }
 
 function comprobar_(h, n) {
-  const cab = h.getRange(1, 1, 1, COLUMNAS[n].length).getDisplayValues()[0];
+  const t = COLUMNAS[n].length;
+  if (h.getMaxColumns() < t) h.insertColumnsAfter(h.getMaxColumns(), t - h.getMaxColumns());
+  let cab = h.getRange(1, 1, 1, t).getDisplayValues()[0];
+  // Las hojas creadas con una versión anterior no tienen la última columna
+  if (n === 'Ejemplares' && !cab[t - 1]) {
+    h.getRange(1, t, 1, 1).setValues([[COLUMNAS[n][t - 1]]]);
+    cab = h.getRange(1, 1, 1, t).getDisplayValues()[0];
+  }
   if (cab.join() !== COLUMNAS[n].join()) throw new Error('Las columnas de "' + n + '" no son las esperadas');
 }
 
