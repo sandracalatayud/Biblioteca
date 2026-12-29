@@ -144,8 +144,9 @@ function inicio(){
   const N=c.flatMap(x=>x.casa.filter(e=>e.fecha_entrada&&e.precision_entrada!=='antes_de').map(e=>({l:x.l,e,f:e.fecha_entrada}))).sort((a,b)=>b.f.localeCompare(a.f)).slice(0,15);
   const Z=c.filter(x=>x.l.fecha_lectura&&esLeido(x.l)).sort((a,b)=>b.l.fecha_lectura.localeCompare(a.l.fecha_lectura)).slice(0,15);
   vista.innerHTML=`<h1 class="oculto">Mi biblioteca</h1>${vacio()}
-  <div class="cifras"><a href="#/libros/pendientes"><b>${pe}</b> pendientes</a><a href="#/libros/leidos"><b>${le}</b> leídos</a><a href="#/libros/casa"><b>${c.length}</b> en casa</a></div>
-  ${enMarcha()?tarjetaRev():''}${resumenControl()}
+  ${db.libros.length?`<div class="ini"><a class="pend" href="#/libros/pendientes"><b>${pe}</b><span>${pe===1?'libro pendiente':'libros pendientes'}</span><small>${pe>OBJETIVO?`Objetivo: ${OBJETIVO} como máximo. ${pe-OBJETIVO===1?'Te sobra 1':'Te sobran '+(pe-OBJETIVO)}`:`Objetivo cumplido: ${OBJETIVO} como máximo`}</small></a>
+  <a class="peq" href="#/libros/leidos"><b>${le}</b> leídos</a><a class="peq" href="#/libros/casa"><b>${c.length}</b> en casa</a>${resumenControl()}</div>`:''}
+  ${enMarcha()?tarjetaRev():''}
   ${balda('Llevan más tiempo esperando',A.slice(0,15).map(x=>carta(x.l,x.e,textoEntrada(x.e))),'#/estanteria')}
   ${balda('Últimos en llegar',N.map(x=>carta(x.l,x.e,fmt(x.f))))}
   ${balda('Prestados',db.ejemplares.filter(e=>prestado(e)&&libro(e.libro_id)).sort((a,b)=>(a.fecha_prestamo||'').localeCompare(b.fecha_prestamo||'')).map(e=>carta(libro(e.libro_id),e,'A '+e.prestado_a+(e.fecha_prestamo?' · '+fmt(e.fecha_prestamo):''))))}
@@ -584,6 +585,8 @@ function control(){
   for(let y=a-1;y>=2020;y--)pon(y,man[y]??R[y+1].ini-neto(y),man[y]==null);
   return R;
 }
+// Objetivo de pendientes en casa, y diferencia con el inicio del año a partir de la cual vas bien o mal
+const OBJETIVO=20,MARGEN=5;
 const signo=n=>n>0?'+'+n:n<0?'−'+-n:'0';
 function meses(r){
   const Y=new Date().getFullYear(),u=r.y===Y?new Date().getMonth()+1:12;let t=r.ini;
@@ -601,7 +604,8 @@ function linea(r,F){
 }
 function resumenControl(){
   const Y=new Date().getFullYear(),r=control()[Y];if(!r||!db.libros.length)return'';
-  return`<a class="tbr" href="#/control/${Y}"><span><b>${r.ini}</b>empecé ${Y}</span><span><b>${r.fin}</b>ahora</span><span><b>${signo(r.fin-r.ini)}</b>${r.fin<=r.ini?'vas bajando':'va subiendo'}</span></a>`;
+  const n=sinLeer(),d=n-r.ini,k=n<=OBJETIVO||d<=-MARGEN?'bien':d>=MARGEN?'mal':'regular';
+  return`<a class="tbr va ${k}" href="#/control/${Y}"><span><b>${r.ini}</b>pendientes al empezar ${Y}</span><span><strong>Vas ${k}</strong>${d?`${Math.abs(d)} ${d<0?'menos':'más'} que entonces`:'Igual que entonces'}</span></a>`;
 }
 function pantallaControl(y){
   const R=control(),Y=new Date().getFullYear(),r=R[y]||R[Y],F=meses(r),s=q=>r.M.filter(x=>x.t===q).length,cur=r.y===Y;
