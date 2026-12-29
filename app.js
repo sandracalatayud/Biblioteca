@@ -738,7 +738,7 @@ function datosAnio(y,ant){
   ${tie.length?gr('Tiendas y personas',barras(tie,String,null,'anchas')):''}
   ${aut.length?gr('Autores que repetiste',barras(aut,String,null,'anchas')):''}
   ${conPag.length?gr('Páginas',`<p>${Math.round(pag/conPag.length)} de media por libro.${sinPag?` No constan las de ${cuantos(sinPag,'libro','libros')}.`:''}</p><p>El más largo: <a href="#/libro/${esc(conPag[0].l.id)}">${esc(conPag[0].l.titulo)}</a>, ${paginas(conPag[0].l)}.${conPag.length>1?`<br>El más corto: <a href="#/libro/${esc(conPag.at(-1).l.id)}">${esc(conPag.at(-1).l.titulo)}</a>, ${paginas(conPag.at(-1).l)}.`:''}</p>`):''}
-  ${D.length?gr('Donaciones',`<p>${sin?`${sin} de ${D.length} se ${sin===1?'fue':'fueron'} sin que ${sin===1?'lo':'los'} terminaras.`:'Habías terminado todo lo que donaste.'}</p>`):''}
+  ${D.length?`<section class="ancho"><div class="cabeza"><h2>Lo que donaste</h2><a href="#/libros/todos/don-${y}">Ver todos</a></div><p>${sin?`${sin} de ${D.length} se ${sin===1?'fue':'fueron'} sin que ${sin===1?'lo':'los'} terminaras.`:'Habías terminado todo lo que donaste.'}</p><div class="balda">${[...D].sort((a,b)=>b.fecha_salida.localeCompare(a.fecha_salida)).map(e=>carta(libro(e.libro_id),e,[e.fecha_salida.length>4&&MESES[e.fecha_salida.slice(5,7)-1],e.sin_terminar==='si'?'sin terminar':esLeido(libro(e.libro_id))&&'leído'].filter(Boolean).join(' · '))).join('')}</div></section>`:''}
   ${mejor.length?`<section class="ancho"><h2>Los que más te gustaron</h2><div class="balda">${mejor.map(l=>carta(l,principal(l),'★ '+num(nota(l)))).join('')}</div></section>`:''}
   <p class="sec ancho">Cuenta todo lo anotado con fecha de ${y}, también relecturas y «Otros en casa». Por eso puede no coincidir con el control de pendientes.</p>`;
 }
