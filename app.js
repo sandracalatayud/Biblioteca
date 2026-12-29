@@ -710,6 +710,7 @@ function datos(y){
   vista.innerHTML=`<div class="ancho"><h1>Estadísticas</h1>${vacio()}
   ${db.libros.length?`<div class="periodo"><div class="seg" role="group" aria-label="Periodo"><button id="glo" aria-pressed="${!y}">Global</button><button id="anu" aria-pressed="${!!y}">Por año</button></div>
   ${y?`<div class="elige">${fl(Y[i+1],'‹','Año anterior')}<select id="ya" aria-label="Año">${Y.map(k=>`<option ${k===y?'selected':''}>${k}</option>`).join('')}</select>${fl(Y[i-1],'›','Año siguiente')}</div>`:''}</div>`:''}</div>${y?datosAnio(y,Y[i+1]):datosGlobal()}`;
+  if($('#his')){const z=$('#his');let w=z.clientWidth;pintarHistorico(z);const o=new ResizeObserver(()=>{if(z.clientWidth!==w){w=z.clientWidth;pintarHistorico(z)}});o.observe(z);parar=()=>o.disconnect()}
   const ir=k=>{location.replace('#/datos'+(k?'/'+k:''))};
   if(!db.libros.length)return;
   $('#glo').onclick=()=>ir('');$('#anu').onclick=()=>y||ir(cargar('anioDatos',Y[0]));
@@ -751,6 +752,22 @@ function comparar(A,L){
   return`<p>En ${mas} de ${cuantos(Y.length,'año','años')} leíste más libros de los que adquiriste.</p><p class="sec">Las relecturas cuentan en su año. Toca un año para verlo en detalle.</p><p class="ley"><span class="a">Adquiridos</span><span class="l">Leídos</span></p>
   <ul class="comp">${Y.map(y=>`<li><a href="#/datos/${y}" aria-label="${y}: ${A[y]||0} adquiridos, ${L[y]||0} leídos"><span class="k">${y}</span><span class="v">${b(A[y]||0,'a')}${b(L[y]||0,'l')}</span></a></li>`).join('')}</ul>`;
 }
+// Pendientes al cerrar cada año, con lo que los hizo subir o bajar
+const SERIES=[['pe','Pendientes'],['adq','Adquiridos'],['lei','Leídos'],['don','Donados']];
+const historico=()=>Object.values(control()).sort((a,b)=>a.y-b.y).map(r=>({y:r.y,ini:r.ini,pe:r.fin,...Object.fromEntries(['adq','lei','don'].map(k=>[k,r.M.filter(x=>x.t===k).length]))}));
+function pintarHistorico(z){
+  const H=historico(),W=Math.max(280,Math.round(z.clientWidth)),A=W<600?270:340,n=H.length,iz=34,de=16,ar=14,ab=26,m=Math.max(...H.flatMap(h=>SERIES.map(([k])=>h[k])),10),ps=[5,10,20,25,50,100,200].find(s=>m/s<=5)||500,to=Math.ceil(m/ps)*ps;
+  const x=i=>n>1?iz+12+i*(W-iz-de-24)/(n-1):W/2,y=v=>ar+(1-v/to)*(A-ar-ab),paso=n>1?x(1)-x(0):W;let sel=n-1;
+  const ver=()=>{const h=H[sel];z.innerHTML=`<p class="ley4" role="status"><strong>${h.y}</strong>${SERIES.map(([k,t])=>`<span class="${k}">${t} <b>${h[k]}</b></span>`).join('')}</p>
+  <svg viewBox="0 0 ${W} ${A}" role="img" aria-label="Pendientes, adquiridos, leídos y donados de ${H[0].y} a ${H.at(-1).y}. Las cifras están en la tabla de abajo.">
+  ${Array.from({length:to/ps+1},(_,i)=>i*ps).map(v=>`<line class="ref" x1="${iz}" x2="${W-de}" y1="${y(v)}" y2="${y(v)}"/><text x="${iz-8}" y="${y(v)+4}" text-anchor="end">${v}</text>`).join('')}
+  <line class="cur" x1="${x(sel)}" x2="${x(sel)}" y1="${ar}" y2="${A-ab}"/>
+  ${H.map((h,i)=>`<text x="${x(i)}" y="${A-6}" text-anchor="middle" class="${i===sel?'on':''}">${h.y}</text>`).join('')}
+  ${[...SERIES].reverse().map(([k])=>`<g class="${k}"><polyline points="${H.map((h,i)=>x(i).toFixed(1)+','+y(h[k]).toFixed(1)).join(' ')}"/>${H.map((h,i)=>`<circle cx="${x(i)}" cy="${y(h[k])}" r="${i===sel?5:3.5}"/>`).join('')}</g>`).join('')}
+  ${H.map((h,i)=>`<rect data-i="${i}" x="${x(i)-paso/2}" y="0" width="${paso}" height="${A}"/>`).join('')}</svg>`};
+  ver();z.onclick=z.onpointermove=e=>{const i=e.target.dataset?.i;if(i!=null&&+i!==sel){sel=+i;ver()}};
+}
+const tablaHistorico=()=>{const H=historico();return`<details><summary>Ver las cifras</summary><table class="ctl"><thead><tr><th scope="col">Año</th>${['Adquiridos','Leídos','Donados','Pendientes'].map(t=>`<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${[...H].reverse().map(h=>`<tr><th scope="row"><a href="#/control/${h.y}">${h.y}</a></th><td>${h.adq}</td><td>${h.lei}</td><td>${h.don}</td><td><b>${h.pe}</b></td></tr>`).join('')}</tbody></table></details>`};
 function datosGlobal(){
   const E=db.ejemplares,l=new Map(db.libros.map(x=>[x.id,x]));if(!db.libros.length)return'';
   const adq=E.filter(e=>e.precision_entrada==='exacta'),ga=E.filter(e=>+e.precio),st=E.filter(e=>e.sin_terminar==='si'),don=E.filter(e=>e.situacion==='donado'),le=db.libros.filter(propio);
@@ -759,6 +776,7 @@ function datosGlobal(){
   const pct=(n,d)=>Math.round(n/(d||1)*100)+' %',obras=db.libros.filter(x=>propio(x)||!x.reune).length;
   const aut=porTotal(contar(le,x=>x.autor)).slice(0,10),xA=contar(adq,e=>e.fecha_entrada.slice(0,4)),xL=contar(db.libros.flatMap(x=>[...new Set(lecturas(x).map(f=>f.slice(0,4)))]),y=>y);
   return`<div class="cifras cuatro ancho">${casilla(le.length,'leídos',`${pct(le.length,obras)} de ${cuantos(obras,'libro','libros')}`)}${casilla(E.length,'ejemplares en total','contando cada edición')}${casilla(don.length,'donados',`${pct(don.length,E.length)} de los ejemplares`)}${casilla(miles(pag),'páginas leídas')}</div>
+  ${(H=>gr('Tus pendientes a lo largo de los años',`<p>De ${H[0].ini} al empezar ${H[0].y} a ${H.at(-1).pe} ahora.${sinLeer()!==H.at(-1).pe?` En Inicio salen ${sinLeer()} porque el control parte de una cifra anotada a mano.`:''}</p><p class="sec">Pendientes al cerrar cada año, y lo que entró y salió de ellos. Toca un año para ver sus cifras.</p><div id="his"></div>${tablaHistorico()}<p class="sec">Solo cuentan los libros que pasaron por tus pendientes; por eso los leídos pueden ser menos que en otros gráficos. Los perdidos sin leer van con los donados.</p>`,'ancho'))(historico())}
   <section class="gr"><div class="cabeza"><h2>Control de pendientes</h2><a href="#/control">Ver por meses</a></div>${resumenControl()}</section>
   ${gr('Adquiridos y leídos cada año',comparar(xA,xL))}
   ${le.some(nota)?gr('Tus notas',barrasNota(le)):''}
