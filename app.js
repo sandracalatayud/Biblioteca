@@ -310,7 +310,7 @@ function ficha(id,eid){
   vista.innerHTML=`<div class="hero">${f&&(PORTADA.test(l.portada)||PORTADA.test(e0?.portada)||typeof hallada[clave(l,e0)]==='string')?`<img class="fondo" src="${esc(f)}" alt="">`:''}${portada(l,e0||[],'gran')}<h1>${esc(l.titulo)}</h1><p>${esc(l.autor)}</p>${l.serie?`<p class="sec">${esc(l.serie)}${l.serie_num?', n.º '+esc(l.serie_num):''}</p>`:''}
   <p class="estado">${esLeido(l)?'Leído':esc(ESTADOS[l.estado]||'')}${esLeido(l)&&fLeido(l)?' · '+esc(fmt(fLeido(l))):''}</p>
   ${esLeido(l)||nota(l)?`<button id="nt" class="nota" aria-label="${nota(l)?`Tu nota: ${num(nota(l))} de 5. Cambiar`:'Poner nota'}">${estrellas(nota(l))}<b>${nota(l)?num(nota(l)):'Poner nota'}</b></button><div id="ne"></div>`:''}</div>
-  ${enCasa&&!esLeido(l)?`<div class="fila centro"><button class="pri" id="fin">Lo he terminado</button><button id="col">${l.estado==='coleccion'?'Quitar de colección':'Es de colección'}</button></div>`:''}
+  ${enCasa&&!esLeido(l)?`<div class="fila centro"><button class="pri" id="fin">Lo he terminado</button></div>`:''}
   <h2>Lecturas</h2>${LE.length?`<ul class="lista lec">${LE.map((f,i)=>`<li><div class="f"><span>${esc(fmt(f))}</span><button class="enl" data-f="${i}" aria-label="Cambiar la lectura de ${esc(fmt(f))}">Cambiar</button></div></li>`).join('')}</ul>`:''}
   ${sf?`<p class="sec">${sf===1?(LE.length?'1 lectura más sin fecha.':'Leído, sin fecha.'):`${sf} lecturas ${LE.length?'más ':''}sin fecha.`}</p>`:!LE.length?`<p class="sec">${he?`Cuenta como leído por ${he.de.map(x=>`<a href="#/libro/${esc(x.id)}">${esc(x.titulo)}</a>`).join(', ')}.`:'Sin lecturas anotadas.'}</p>`:''}
   <div class="fila"><button id="al">${sf&&!LE.length?'Poner fecha':'Añadir lectura'}</button></div><div id="lz"></div>
@@ -331,7 +331,6 @@ function ficha(id,eid){
   <label>Etiquetas<input name="etiquetas" value="${esc(l.etiquetas)}"></label><label>Notas<textarea name="notas" rows="3">${esc(l.notas)}</textarea></label><div class="fila"><button class="pri">Guardar</button></div></form></details>`;
   const cambia=o=>{poner('libros',{...libro(id),...o});aviso('Guardado');pintar();cambio()};
   if($('#fin'))$('#fin').onclick=()=>cambia(conLecturas([hoy()],1));
-  if($('#col'))$('#col').onclick=()=>cambia({estado:l.estado==='coleccion'?'pendiente':'coleccion'});
   const editarLectura=i=>{
     const z=$('#lz'),nueva=i<0;
     z.innerHTML=`<form class="ej">${inFecha('f',nueva?'':LE[i],'¿Cuándo lo terminaste?')}<p class="sec">Vale solo el mes o el año.</p><div class="fila"><button class="pri">Guardar</button>${nueva?'<button type="button" data-h>Hoy</button>':'<button type="button" class="pel" data-q>Quitar</button>'}</div></form>`;
