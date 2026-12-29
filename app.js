@@ -756,13 +756,13 @@ function datosGlobal(){
   const adq=E.filter(e=>e.precision_entrada==='exacta'),ga=E.filter(e=>+e.precio),st=E.filter(e=>e.sin_terminar==='si'),don=E.filter(e=>e.situacion==='donado'),le=db.libros.filter(propio);
   const via=contar(E,e=>e.via),es=contar(st,e=>({abandonado:'A medias',no_empezado:'Sin empezar'}[l.get(e.libro_id)?.estado]||'No consta'));
   const pr=contar(E,e=>e.procedencia),tot=ga.reduce((s,e)=>s+ +e.precio,0),pag=le.reduce((s,x)=>s+paginas(x),0);
-  const leAd=(()=>{const s=E.filter(e=>e.coleccion==='biblioteca'&&e.via),n=s.filter(e=>l.get(e.libro_id)&&esLeido(l.get(e.libro_id))).length;return s.length?Math.round(n/s.length*100):0})();
+  const pct=(n,d)=>Math.round(n/(d||1)*100)+' %',obras=db.libros.filter(x=>propio(x)||!x.reune).length;
   const aut=porTotal(contar(le,x=>x.autor)).slice(0,10),xA=contar(adq,e=>e.fecha_entrada.slice(0,4)),xL=contar(db.libros.flatMap(x=>[...new Set(lecturas(x).map(f=>f.slice(0,4)))]),y=>y);
-  return`<div class="cifras cuatro ancho">${casilla(le.length,'leídos')}${casilla(E.length,'ejemplares en total')}${casilla(don.length,'donados')}${casilla(miles(pag),'páginas leídas')}</div>
+  return`<div class="cifras cuatro ancho">${casilla(le.length,'leídos',`${pct(le.length,obras)} de ${cuantos(obras,'libro','libros')}`)}${casilla(E.length,'ejemplares en total','contando cada edición')}${casilla(don.length,'donados',`${pct(don.length,E.length)} de los ejemplares`)}${casilla(miles(pag),'páginas leídas')}</div>
   <section class="gr"><div class="cabeza"><h2>Control de pendientes</h2><a href="#/control">Ver por meses</a></div>${resumenControl()}</section>
   ${gr('Adquiridos y leídos cada año',comparar(xA,xL))}
   ${le.some(nota)?gr('Tus notas',barrasNota(le)):''}
-  ${gr('Cómo llegaron',barras(porTotal(via).map(([k,n])=>[VIAS[k]||k,n,k]),String,k=>'#/libros/todos/via-'+k)+`<p class="sec">Has leído el ${leAd} % de lo que anotaste en tus libretas y en la app.</p>`)}
+  ${gr('Cómo llegaron',barras(porTotal(via).map(([k,n])=>[VIAS[k]||k,n,k]),String,k=>'#/libros/todos/via-'+k))}
   ${gr('Donados sin terminar',`<p>${st.length} de ${don.length} donados se fueron sin que los terminaras.</p>${barras(porAnio(contar(st,e=>e.fecha_salida.slice(0,4)||'Sin fecha')),String,y=>'#/libros/todos/sin-'+y)}${barras(porTotal(es))}`)}
   ${gr('Gastado cada año',`<p>${euros(tot)} en ${ga.length} libros con precio anotado.</p>${barras(porAnio(contar(ga,e=>e.fecha_entrada.slice(0,4)||'Sin fecha',e=>+e.precio)),n=>euros(n))}`)}
   ${aut.length?gr('Autores más leídos',barras(aut,String,null,'anchas')):''}
