@@ -103,7 +103,8 @@ const li=(l,et)=>`<li><a href="#/libro/${esc(l.id)}">${portada(l,undefined,'mini
 const carta=(l,E,pie='',cl='')=>`<a class="carta ${cl}" href="#/libro/${esc(l.id)}" aria-label="${esc(l.titulo+', '+l.autor+(pie?'. '+pie:''))}">${portada(l,E)}${pie?`<span class="pie">${esc(pie)}</span>`:''}</a>`;
 const balda=(t,X,h)=>X.length?`<section><div class="cabeza"><h2>${t}</h2>${h?`<a href="${h}">Ver todos</a>`:''}</div><div class="balda">${X.join('')}</div></section>`:'';
 const vacio=()=>!db.libros.length&&!cfg.url?'<p>Aún no hay libros. Conecta tu hoja en <a href="#/ajustes">Ajustes</a> o añade el primero.</p>':'';
-const esPend=x=>x.casa.length&&!esLeido(x.l)&&x.l.estado==='pendiente';
+const esPend=x=>x.casa.length&&!esLeido(x.l); // incluye los empezados y en pausa, igual que el control
+const esperando=x=>esPend(x)&&x.l.estado==='pendiente';
 
 function inicio(){
   const I=indice(),c=I.filter(x=>x.casa.length),le=c.filter(x=>esLeido(x.l)).length,pe=c.filter(esPend).length;
@@ -122,14 +123,14 @@ function inicio(){
 }
 const textoEntrada=e=>!e.fecha_entrada||e.precision_entrada==='desconocida'?'Sin fecha':({antes_de:'antes de ',aproximada:'aprox. '}[e.precision_entrada]||'')+fmt(e.fecha_entrada);
 function antiguos(soloPend){
-  return indice().filter(x=>soloPend?esPend(x):x.casa.length).map(x=>{
+  return indice().filter(x=>soloPend?esperando(x):x.casa.length).map(x=>{
     const con=x.casa.filter(e=>e.fecha_entrada&&e.precision_entrada!=='desconocida').sort((a,b)=>a.fecha_entrada.localeCompare(b.fecha_entrada));
     return{l:x.l,E:x.e,e:con[0]||x.casa[0],f:con[0]?.fecha_entrada||''}}).sort((a,b)=>(a.f||'9').localeCompare(b.f||'9')||a.l.titulo.localeCompare(b.l.titulo,'es'));
 }
 let soloPend=true;
 function estanteria(){
   const A=antiguos(soloPend),G=new Map();for(const x of A){const y=x.f.slice(0,4)||'Sin fecha';(G.get(y)||G.set(y,[]).get(y)).push(x)}
-  vista.innerHTML=`<h1>Más tiempo en la estantería</h1><label class="ck"><input type="checkbox" id="sp" ${soloPend?'checked':''}>Solo los pendientes de leer</label>
+  vista.innerHTML=`<h1>Más tiempo en la estantería</h1><label class="ck"><input type="checkbox" id="sp" ${soloPend?'checked':''}>Solo los que no has empezado</label>
   ${[...G].map(([y,X])=>`<div class="cabeza"><h2>${y}</h2><span class="sec">${X.length}</span></div><div class="rejilla">${X.map(x=>carta(x.l,x.E,x.e.precision_entrada==='antes_de'?'o antes':'')).join('')}</div>`).join('')}`;
   $('#sp').onchange=e=>{soloPend=e.target.checked;estanteria()};
 }
@@ -151,7 +152,7 @@ function libros(f,extra){
     const q=norm(buscar),R=I.filter(FILTROS[f][1]).filter(x=>!q||norm([x.l.titulo,x.l.autor,x.l.serie,x.l.etiquetas,...x.e.flatMap(e=>[e.isbn,e.procedencia])].join(' ')).includes(q));
     $('#n').textContent=R.length+(R.length===1?' libro':' libros');
     $('#ls').innerHTML=R.map(x=>{const fuera=!x.e.some(e=>e.situacion==='casa'),d=x.e.find(e=>e.situacion==='donado');
-      return carta(x.l,x.e,f==='donados'||f==='sinterminar'?(d?.fecha_salida?fmt(d.fecha_salida):'Sin fecha'):fuera?SITUACION[x.e[0]?.situacion]||'':esLeido(x.l)&&f!=='leidos'?'Leído':'',fuera&&!f.startsWith('don')&&f!=='sinterminar'?'fuera':'')}).join('');
+      return carta(x.l,x.e,f==='donados'||f==='sinterminar'?(d?.fecha_salida?fmt(d.fecha_salida):'Sin fecha'):fuera?SITUACION[x.e[0]?.situacion]||'':esLeido(x.l)?(f!=='leidos'?'Leído':''):x.l.estado!=='pendiente'?ESTADOS[x.l.estado]||'':'',fuera&&!f.startsWith('don')&&f!=='sinterminar'?'fuera':'')}).join('');
   };
   $('#q').oninput=e=>{buscar=e.target.value;ver()};ver();
 }
