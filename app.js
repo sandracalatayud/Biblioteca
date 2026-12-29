@@ -151,7 +151,9 @@ addEventListener('hashchange',ev=>{
   if(!/^#\/(libro|anadir)\//.test(location.hash)&&!vuelve)preset='';
   scrollTo(0,0);pintar();if(vuelve)scrollTo(0,lugar.y)});
 const li=(l,et)=>`<li><a href="#/libro/${esc(l.id)}">${portada(l,undefined,'mini')}<span class="t"><strong>${esc(l.titulo)}</strong><span class="sec">${esc(l.autor)}</span></span><span class="et">${et}</span></a></li>`;
-const carta=(l,E,pie='',cl='')=>`<a class="carta ${cl}" href="#/libro/${esc(l.id)}${clave(l,E)!==l.id?'/'+esc(E.id):''}" aria-label="${esc(l.titulo+', '+l.autor+(pie?'. '+pie:''))}">${portada(l,E)}${pie?`<span class="pie">${esc(pie)}</span>`:''}</a>`;
+// Estado de un ejemplar en una palabra: [clase, texto]
+const marcaEstado=(l,e)=>e.situacion!=='casa'?[e.situacion,SITUACION[e.situacion]]:prestado(e)?['prestado','Prestado']:esLeido(l)?['leido','Leído']:['pendiente','sin_dato',''].includes(l.estado||'')?['pendiente','Pendiente']:['otro',ESTADOS[l.estado]||'Pendiente'];
+const carta=(l,E,pie='',cl='',est)=>`<a class="carta ${cl}" href="#/libro/${esc(l.id)}${clave(l,E)!==l.id?'/'+esc(E.id):''}" aria-label="${esc(l.titulo+', '+l.autor+(est?'. '+est[1]:'')+(pie?'. '+pie:''))}">${portada(l,E)}${est?`<span class="ste ${est[0]}">${esc(est[1])}</span>`:''}${pie?`<span class="pie">${esc(pie)}</span>`:''}</a>`;
 const balda=(t,X,h)=>X.length?`<section><div class="cabeza"><h2>${t}</h2>${h?`<a href="${h}">Ver todos</a>`:''}</div><div class="balda">${X.join('')}</div></section>`:'';
 const vacio=()=>!db.libros.length&&!cfg.url?'<p>Aún no hay libros. Conecta tu hoja en <a href="#/ajustes">Ajustes</a> o añade el primero.</p>':'';
 const esPend=x=>x.casa.length&&!esLeido(x.l)&&!repetido(x.l);
@@ -217,7 +219,7 @@ function agrupar(X,o){
   return[...A,...(S.length?[[A.length?uno:'',S]]:[]),...Z];
 }
 const sinFiltros=()=>({lec:'todos',don:'casa',via:[],ras:[],falta:[],nota:0,ord:'llegada',dir:-1});
-let buscar='',fil=sinFiltros(),preset='';
+let buscar='',fil=sinFiltros(),preset='',conEstado=cargar('conEstado',true);
 function libros(f,extra){
   // f y extra llegan desde Inicio y Estadísticas: «pendientes», «todos/adq-2025», «todos/leido-2025»…
   const h=[f,extra].join('/');
@@ -225,7 +227,7 @@ function libros(f,extra){
   const[k,v]=(extra||'').split('-'),ex={adq:x=>x.e.fecha_entrada.startsWith(v)&&x.e.precision_entrada==='exacta',leido:x=>lecturas(x.l).some(f=>f.startsWith(v))&&x.e===principal(x.l),via:x=>x.e.via===v,don:x=>x.e.situacion==='donado'&&x.e.fecha_salida.startsWith(v),sin:x=>x.e.sin_terminar==='si'&&(x.e.fecha_salida.slice(0,4)||'Sin fecha')===v}[k];
   const et={adq:'Adquiridos en '+v,leido:'Leídos en '+v,don:'Donados en '+v,via:'Cómo llegó: '+VIAS[v],sin:'Donados sin terminar: '+v}[k];
   const por=new Map(db.libros.map(l=>[l.id,l])),T=db.ejemplares.map(e=>({l:por.get(e.libro_id),e})).filter(x=>x.l&&(!ex||ex(x)));
-  vista.innerHTML=`<h1>Libros</h1>${vacio()}<input id="q" type="search" autocomplete="off" aria-label="Buscar" placeholder="Título, autor, serie, tienda o ISBN" value="${esc(buscar)}">
+  vista.innerHTML=`<h1>Libros</h1>${vacio()}<input id="q" type="search" autocomplete="off" aria-label="Buscar" placeholder="Título, autor, serie, tienda o ISBN" value="${esc(buscar)}"><label class="ck ve"><input type="checkbox" id="ve" ${conEstado?'checked':''}>Mostrar el estado de cada libro</label>
   ${et?`<p class="ex"><strong>${esc(et)}</strong><a href="#/libros/casa">Quitar</a></p>`:''}<div id="fil"></div><dialog id="dlg" aria-label="Filtros"><div class="cabeza"><h2>Filtros</h2><button id="cer" class="enl">Cerrar</button></div><div id="dc"></div><div class="pie-d" id="dp"></div></dialog><p class="sec" id="n" role="status"></p><div id="ls"></div>`;
   const pasa=(x,o)=>LECTURA[o.lec][1](x)&&DONDE[o.don][1](x)&&(!o.via.length||o.via.includes(x.e.via))&&o.ras.every(r=>RASGOS[r][1](x))&&o.falta.every(r=>FALTA[r][1](x))&&nota(x.l)>=o.nota;
   const texto=()=>{const q=norm(buscar);return q?T.filter(x=>norm([x.l.titulo,x.l.autor,x.l.serie,x.l.etiquetas,x.e.isbn,x.e.procedencia,x.e.edicion].join(' ')).includes(q)):T};
@@ -244,11 +246,11 @@ function libros(f,extra){
     const cn=nl+(nl===1?' libro':' libros');$('#n').textContent=cn+(R.length>nl?` en ${R.length} ediciones`:'');
     $('#dp').innerHTML=`<button id="qf" ${nf?'':'disabled'}>Quitar filtros</button><button class="pri" id="vr">Ver ${cn}</button>`;
     $('#ls').innerHTML=R.length?agrupar(R,fil.ord).map(([t,Y])=>`${t?`<div class="cabeza"><h2>${esc(t)}</h2><span class="sec">${Y.length}</span></div>`:''}<div class="rejilla">${Y.map(({l,e})=>{const fuera=e.situacion!=='casa',le=esLeido(l);
-      const pie=[fil.ord==='llegada'&&e.precision_entrada==='antes_de'&&'o antes',fil.ord==='serie'&&l.serie&&l.serie_num&&'N.º '+l.serie_num,fil.ord==='paginas'&&e.paginas&&e.paginas+' págs.',varias(l)&&e.edicion,prestado(e)&&'Prestado',fuera&&(fil.don==='donados'?fmt(e.fecha_salida)||'Sin fecha':SITUACION[e.situacion]),le&&(nota(l)?'★ '+num(nota(l)):'Leído')].filter(Boolean).join(' · ');
-      return carta(l,e,pie,fuera&&fil.don==='todo'?'fuera':'')}).join('')}</div>`).join(''):`<div class="nada"><p>No hay libros con estos filtros${fil.don==='casa'?' en casa':''}.</p>${to?`<button data-g="don" data-k="todo">Ver ${to} en todo el histórico</button>`:''}</div>`;
+      const pie=[fil.ord==='llegada'&&e.precision_entrada==='antes_de'&&'o antes',fil.ord==='serie'&&l.serie&&l.serie_num&&'N.º '+l.serie_num,fil.ord==='paginas'&&e.paginas&&e.paginas+' págs.',varias(l)&&e.edicion,!conEstado&&prestado(e)&&'Prestado',fuera&&(fil.don==='donados'?fmt(e.fecha_salida)||'Sin fecha':!conEstado&&SITUACION[e.situacion]),le&&(nota(l)?'★ '+num(nota(l)):!conEstado&&'Leído')].filter(Boolean).join(' · ');
+      return carta(l,e,pie,fuera&&fil.don==='todo'?'fuera':'',conEstado&&marcaEstado(l,e))}).join('')}</div>`).join(''):`<div class="nada"><p>No hay libros con estos filtros${fil.don==='casa'?' en casa':''}.</p>${to?`<button data-g="don" data-k="todo">Ver ${to} en todo el histórico</button>`:''}</div>`;
   };
   $('#q').oninput=e=>{buscar=e.target.value;ver()};
-  vista.onchange=e=>{if(e.target.id==='ord'){fil.ord=e.target.value;fil.dir=ORDEN[fil.ord][2];if(fil.ord==='donacion'&&fil.don!=='todo')fil.don='donados';ver();$('#ord').focus({preventScroll:true})}};
+  vista.onchange=e=>{if(e.target.id==='ve'){guardar('conEstado',conEstado=e.target.checked);ver();return}if(e.target.id==='ord'){fil.ord=e.target.value;fil.dir=ORDEN[fil.ord][2];if(fil.ord==='donacion'&&fil.don!=='todo')fil.don='donados';ver();$('#ord').focus({preventScroll:true})}};
   vista.onclick=e=>{
     if(e.target.id==='dlg')return e.target.close();// toque fuera del cuadro
     const b=e.target.closest('button');if(!b||!$('#fil'))return;const{g,k}=b.dataset;
