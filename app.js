@@ -744,17 +744,25 @@ function datosAnio(y,ant){
   ${mejor.length?`<section class="ancho"><h2>Los que más te gustaron</h2><div class="balda">${mejor.map(l=>carta(l,principal(l),'★ '+num(nota(l)))).join('')}</div></section>`:''}
   <p class="sec ancho">Cuenta todo lo anotado con fecha de ${y}, también relecturas y «Otros en casa». Por eso puede no coincidir con el control de pendientes.</p>`;
 }
+// Llegados y leídos de cada año, uno junto a otro
+function comparar(A,L){
+  const Y=[...new Set([...Object.keys(A),...Object.keys(L)])].sort().reverse(),m=Math.max(...Y.map(y=>Math.max(A[y]||0,L[y]||0)),1),mas=Y.filter(y=>(L[y]||0)>(A[y]||0)).length;
+  const b=(n,c)=>`<span class="b ${c}"><i style="width:calc((100% - 34px)*${(n/m).toFixed(4)})"></i><b>${n}</b></span>`;
+  return`<p>En ${mas} de ${cuantos(Y.length,'año','años')} leíste más libros de los que adquiriste.</p><p class="ley"><span class="a">Adquiridos</span><span class="l">Leídos</span></p>
+  <ul class="comp">${Y.map(y=>`<li><a href="#/datos/${y}" aria-label="${y}: ${A[y]||0} adquiridos, ${L[y]||0} leídos"><span class="k">${y}</span><span class="v">${b(A[y]||0,'a')}${b(L[y]||0,'l')}</span></a></li>`).join('')}</ul>`;
+}
 function datosGlobal(){
   const E=db.ejemplares,l=new Map(db.libros.map(x=>[x.id,x]));if(!db.libros.length)return'';
   const adq=E.filter(e=>e.precision_entrada==='exacta'),ga=E.filter(e=>+e.precio),st=E.filter(e=>e.sin_terminar==='si'),don=E.filter(e=>e.situacion==='donado'),le=db.libros.filter(propio);
   const via=contar(E,e=>e.via),es=contar(st,e=>({abandonado:'A medias',no_empezado:'Sin empezar'}[l.get(e.libro_id)?.estado]||'No consta'));
   const pr=contar(E,e=>e.procedencia),tot=ga.reduce((s,e)=>s+ +e.precio,0),pag=le.reduce((s,x)=>s+paginas(x),0);
   const leAd=(()=>{const s=E.filter(e=>e.coleccion==='biblioteca'&&e.via),n=s.filter(e=>l.get(e.libro_id)&&esLeido(l.get(e.libro_id))).length;return s.length?Math.round(n/s.length*100):0})();
-  const aut=porTotal(contar(le,x=>x.autor)).slice(0,10);
+  const aut=porTotal(contar(le,x=>x.autor)).slice(0,10),xA=contar(adq,e=>e.fecha_entrada.slice(0,4)),xL=contar(db.libros.flatMap(x=>[...new Set(lecturas(x).map(f=>f.slice(0,4)))]),y=>y);
   return`<div class="cifras cuatro ancho">${casilla(le.length,'leídos')}${casilla(E.length,'ejemplares en total')}${casilla(don.length,'donados')}${casilla(miles(pag),'páginas leídas')}</div>
   <section class="gr"><div class="cabeza"><h2>Control de pendientes</h2><a href="#/control">Ver por meses</a></div>${resumenControl()}</section>
-  ${gr('Libros que han llegado cada año',barras(porAnio(contar(adq,e=>e.fecha_entrada.slice(0,4))),String,y=>'#/libros/todos/adq-'+y))}
-  ${gr('Leídos cada año',`<p class="sec">Libros que son o han sido tuyos. Las relecturas cuentan en su año.</p>${barras(porAnio(contar(db.libros.flatMap(x=>[...new Set(lecturas(x).map(f=>f.slice(0,4)))]),y=>y)),String,y=>'#/libros/todos/leido-'+y)}`)}
+  ${gr('Adquiridos y leídos cada año',comparar(xA,xL))}
+  ${gr('Libros que han llegado cada año',barras(porAnio(xA),String,y=>'#/libros/todos/adq-'+y))}
+  ${gr('Leídos cada año',`<p class="sec">Libros que son o han sido tuyos. Las relecturas cuentan en su año.</p>${barras(porAnio(xL),String,y=>'#/libros/todos/leido-'+y)}`)}
   ${le.some(nota)?gr('Tus notas',barrasNota(le)):''}
   ${gr('Cómo llegaron',barras(porTotal(via).map(([k,n])=>[VIAS[k]||k,n,k]),String,k=>'#/libros/todos/via-'+k)+`<p class="sec">Has leído el ${leAd} % de lo que anotaste en tus libretas y en la app.</p>`)}
   ${gr('Donados sin terminar',`<p>${st.length} de ${don.length} donados se fueron sin que los terminaras.</p>${barras(porAnio(contar(st,e=>e.fecha_salida.slice(0,4)||'Sin fecha')),String,y=>'#/libros/todos/sin-'+y)}${barras(porTotal(es))}`)}
