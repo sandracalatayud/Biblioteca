@@ -65,7 +65,7 @@ const PORTADA=/^(https:\/\/[^\s"'<>]+|data:image\/jpeg;base64,[A-Za-z0-9+/=]+)$/
 let hallada=cargar('portadas',{}); // id de libro -> dirección que funcionó, o fecha en que no se encontró
 const isbn10=i=>{if(!/^978\d{10}$/.test(i))return'';const s=i.slice(3,12),r=(11-[...s].reduce((a,c,k)=>a+(10-k)*c,0)%11)%11;return s+(r===10?'X':r)};
 function fuentes(l,E){
-  if(PORTADA.test(l.portada))return[l.portada];
+  if(l.portada)return PORTADA.test(l.portada)?[l.portada]:[]; // «ninguna» evita buscarla por ISBN
   const h=hallada[l.id];if(typeof h==='string')return[h];
   if(h>Date.now()-6048e5)return[];
   const I=[...new Set([...E].sort((a,b)=>(b.situacion==='casa')-(a.situacion==='casa')).map(e=>e.isbn).filter(i=>/^97[89]\d{10}$/.test(i)))].slice(0,3);
