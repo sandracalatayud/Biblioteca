@@ -151,9 +151,11 @@ addEventListener('hashchange',ev=>{
   if(!/^#\/(libro|anadir)\//.test(location.hash)&&!vuelve)preset='';
   scrollTo(0,0);pintar();if(vuelve)scrollTo(0,lugar.y)});
 const li=(l,et)=>`<li><a href="#/libro/${esc(l.id)}">${portada(l,undefined,'mini')}<span class="t"><strong>${esc(l.titulo)}</strong><span class="sec">${esc(l.autor)}</span></span><span class="et">${et}</span></a></li>`;
+// Dibujo de cada estado, en una cuadrícula de 16
+const DIBUJO={leido:'M4.5 8.4l2.4 2.4 4.8-5.2',pendiente:'M5 3.8h6v8.6l-3-2.3-3 2.3z',donado:'M8 12.2C4.6 9.9 3.7 8.200 3.7 6.700a2.1 2.100 0 0 1 4.300-.6 2.1 2.100 0 0 1 4.300.6c0 1.500-.9 3.200-4.300 5.500z',prestado:'M3.800 6.200h7.600M9.200 4l2.200 2.200M12.200 9.800H4.600M6.800 12L4.600 9.800',perdido:'M6 6.300a2 2 0 1 1 2.900 1.800c-.6.300-.9.700-.9 1.300M8 11.700v.1',otro:'M4.200 4.200v7.600M7.200 4.200v7.600M9.800 4.500l2.200 7.200'};
 // Estado de un ejemplar en una palabra: [clase, texto]
-const marcaEstado=(l,e)=>e.situacion!=='casa'?[e.situacion,SITUACION[e.situacion]]:prestado(e)?['prestado','Prestado']:esLeido(l)?['leido','Leído']:['pendiente','sin_dato',''].includes(l.estado||'')?['pendiente','Pendiente']:['otro',ESTADOS[l.estado]||'Pendiente'];
-const carta=(l,E,pie='',cl='',est)=>`<a class="carta ${cl}" href="#/libro/${esc(l.id)}${clave(l,E)!==l.id?'/'+esc(E.id):''}" aria-label="${esc(l.titulo+', '+l.autor+(est?'. '+est[1]:'')+(pie?'. '+pie:''))}">${portada(l,E)}${est?`<span class="ste ${est[0]}">${esc(est[1])}</span>`:''}${pie?`<span class="pie">${esc(pie)}</span>`:''}</a>`;
+const marcaEstado=(l,e)=>e.situacion!=='casa'?[e.situacion,SITUACION[e.situacion]]:prestado(e)?['prestado','Prestado']:esLeido(l)?['leido','Leído']:['pendiente','sin_dato',''].includes(l.estado||'')?['pendiente','Pendiente']:['otro',l.estado==='coleccion'?'Colección':ESTADOS[l.estado]||'Pendiente'];
+const carta=(l,E,pie='',cl='',est)=>`<a class="carta ${cl}" href="#/libro/${esc(l.id)}${clave(l,E)!==l.id?'/'+esc(E.id):''}" aria-label="${esc(l.titulo+', '+l.autor+(est?'. '+est[1]:'')+(pie?'. '+pie:''))}">${portada(l,E)}${est?`<span class="ste ${est[0]}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${DIBUJO[est[0]]}"/></svg><span>${esc(est[1])}</span>${est[2]?`<b>★\u2009${num(est[2])}</b>`:''}</span>`:''}${pie?`<span class="pie">${esc(pie)}</span>`:''}</a>`;
 const balda=(t,X,h)=>X.length?`<section><div class="cabeza"><h2>${t}</h2>${h?`<a href="${h}">Ver todos</a>`:''}</div><div class="balda">${X.join('')}</div></section>`:'';
 const vacio=()=>!db.libros.length&&!cfg.url?'<p>Aún no hay libros. Conecta tu hoja en <a href="#/ajustes">Ajustes</a> o añade el primero.</p>':'';
 const esPend=x=>x.casa.length&&!esLeido(x.l)&&!repetido(x.l);
@@ -161,14 +163,14 @@ const esPend=x=>x.casa.length&&!esLeido(x.l)&&!repetido(x.l);
 function inicio(){
   const I=indice(),c=I.filter(x=>x.casa.length),en=c.filter(x=>!repetido(x.l)),le=en.filter(x=>esLeido(x.l)).length,pe=c.filter(esPend).length;
   const A=antiguos(true).filter(x=>x.f);
-  const N=c.flatMap(x=>x.casa.filter(e=>e.fecha_entrada&&e.precision_entrada!=='antes_de').map(e=>({l:x.l,e,f:e.fecha_entrada}))).sort((a,b)=>b.f.localeCompare(a.f)).slice(0,15);
+  const Y=hoy().slice(0,4),N=c.filter(esPend).map(x=>({l:x.l,e:x.casa.find(e=>e.precision_entrada==='exacta'&&e.fecha_entrada.startsWith(Y))})).filter(x=>x.e).sort((a,b)=>b.e.fecha_entrada.localeCompare(a.e.fecha_entrada));
   const Z=c.filter(x=>x.l.fecha_lectura&&propio(x.l)).sort((a,b)=>b.l.fecha_lectura.localeCompare(a.l.fecha_lectura)).slice(0,15);
   vista.innerHTML=`<h1 class="oculto">Mi biblioteca</h1>${vacio()}
   ${db.libros.length?`<div class="ini"><a class="pend" href="#/libros/pendientes"><b>${pe}</b><span>${pe===1?'libro pendiente':'libros pendientes'}</span><small>${pe>OBJETIVO?`Objetivo: ${OBJETIVO} como máximo. ${pe-OBJETIVO===1?'Te sobra 1':'Te sobran '+(pe-OBJETIVO)}`:`Objetivo cumplido: ${OBJETIVO} como máximo`}</small></a>
   <a class="peq" href="#/libros/leidos"><b>${le}</b> leídos</a><a class="peq" href="#/libros/casa"><b>${en.length}</b> en casa</a>${resumenControl()}</div>`:''}
   ${enMarcha()?tarjetaRev():''}
   ${balda('Llevan más tiempo esperando',A.slice(0,15).map(x=>carta(x.l,x.e,textoEntrada(x.e))),'#/estanteria')}
-  ${balda('Últimos en llegar',N.map(x=>carta(x.l,x.e,fmt(x.f))))}
+  ${balda('Pendientes de '+Y,N.map(x=>carta(x.l,x.e,fmt(x.e.fecha_entrada))),'#/libros/pendientes/adq-'+Y)}
   ${balda('Prestados',db.ejemplares.filter(e=>prestado(e)&&libro(e.libro_id)).sort((a,b)=>(a.fecha_prestamo||'').localeCompare(b.fecha_prestamo||'')).map(e=>carta(libro(e.libro_id),e,'A '+e.prestado_a+(e.fecha_prestamo?' · '+fmt(e.fecha_prestamo):''))))}
   ${balda('Últimos leídos',Z.map(x=>carta(x.l,x.e,fmt(x.l.fecha_lectura))),'#/libros/leidos')}
   ${enMarcha()?'':tarjetaRev()}
@@ -246,8 +248,8 @@ function libros(f,extra){
     const cn=nl+(nl===1?' libro':' libros');$('#n').textContent=cn+(R.length>nl?` en ${R.length} ediciones`:'');
     $('#dp').innerHTML=`<button id="qf" ${nf?'':'disabled'}>Quitar filtros</button><button class="pri" id="vr">Ver ${cn}</button>`;
     $('#ls').innerHTML=R.length?agrupar(R,fil.ord).map(([t,Y])=>`${t?`<div class="cabeza"><h2>${esc(t)}</h2><span class="sec">${Y.length}</span></div>`:''}<div class="rejilla">${Y.map(({l,e})=>{const fuera=e.situacion!=='casa',le=esLeido(l);
-      const pie=[fil.ord==='llegada'&&e.precision_entrada==='antes_de'&&'o antes',fil.ord==='serie'&&l.serie&&l.serie_num&&'N.º '+l.serie_num,fil.ord==='paginas'&&e.paginas&&e.paginas+' págs.',varias(l)&&e.edicion,!conEstado&&prestado(e)&&'Prestado',fuera&&(fil.don==='donados'?fmt(e.fecha_salida)||'Sin fecha':!conEstado&&SITUACION[e.situacion]),le&&(nota(l)?'★ '+num(nota(l)):!conEstado&&'Leído')].filter(Boolean).join(' · ');
-      return carta(l,e,pie,fuera&&fil.don==='todo'?'fuera':'',conEstado&&marcaEstado(l,e))}).join('')}</div>`).join(''):`<div class="nada"><p>No hay libros con estos filtros${fil.don==='casa'?' en casa':''}.</p>${to?`<button data-g="don" data-k="todo">Ver ${to} en todo el histórico</button>`:''}</div>`;
+      const pie=[fil.ord==='llegada'&&e.precision_entrada==='antes_de'&&'o antes',fil.ord==='serie'&&l.serie&&l.serie_num&&'N.º '+l.serie_num,fil.ord==='paginas'&&e.paginas&&e.paginas+' págs.',varias(l)&&e.edicion,!conEstado&&prestado(e)&&'Prestado',fuera&&(fil.don==='donados'?fmt(e.fecha_salida)||'Sin fecha':!conEstado&&SITUACION[e.situacion]),!conEstado&&le&&(nota(l)?'★ '+num(nota(l)):'Leído')].filter(Boolean).join(' · ');
+      return carta(l,e,pie,fuera&&fil.don==='todo'?'fuera':'',conEstado&&[...marcaEstado(l,e),le&&nota(l)])}).join('')}</div>`).join(''):`<div class="nada"><p>No hay libros con estos filtros${fil.don==='casa'?' en casa':''}.</p>${to?`<button data-g="don" data-k="todo">Ver ${to} en todo el histórico</button>`:''}</div>`;
   };
   $('#q').oninput=e=>{buscar=e.target.value;ver()};
   vista.onchange=e=>{if(e.target.id==='ve'){guardar('conEstado',conEstado=e.target.checked);ver();return}if(e.target.id==='ord'){fil.ord=e.target.value;fil.dir=ORDEN[fil.ord][2];if(fil.ord==='donacion'&&fil.don!=='todo')fil.don='donados';ver();$('#ord').focus({preventScroll:true})}};
