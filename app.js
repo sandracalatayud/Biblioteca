@@ -877,9 +877,23 @@ const rotulo=l=>l.titulo+(l.autor?' — '+l.autor:'');
 function ajustes(){
   vista.innerHTML=`<h1>Ajustes</h1><h2>Conexión con tu hoja</h2><form id="fc"><label>Dirección de la aplicación web<input name="url" type="url" autocapitalize="off" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(cfg.url)}"></label><label>Clave<input name="clave" type="password" autocomplete="off" value="${esc(cfg.clave)}"></label><div class="fila"><button class="pri">Guardar y sincronizar</button></div></form>
   <p class="sec">${ultima?'Última sincronización: '+new Date(ultima).toLocaleString('es-ES'):'Todavía no se ha sincronizado.'} ${nPend()?nPend()+' cambios sin enviar.':''}</p><p class="av">${esc(errorSync)}</p>
-  <h2>Copia de seguridad</h2><p class="sec">Descarga todos los datos en un archivo CSV.</p><div class="fila"><button id="cs">Exportar copia</button></div>`;
+  <h2>Copia de seguridad</h2><p class="sec">Descarga todos los datos en un archivo CSV.</p><div class="fila"><button id="cs">Exportar copia</button></div>
+  <h2>Corregir series</h2><p class="sec">Carga el archivo de correcciones. Verás los cambios antes de aplicarlos.</p><div class="fila"><label class="arch">Elegir archivo<input type="file" id="ic" accept=".json,application/json"></label></div><div id="co"></div>`;
+  $('#ic').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{corregir(JSON.parse(await f.text()))}catch{$('#co').innerHTML='';aviso('Este archivo no es de correcciones')}e.target.value=''};
   $('#fc').onsubmit=e=>{e.preventDefault();const d=leerForm(e.target);if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(d.url))return aviso('La dirección debe ser de script.google.com y terminar en /exec');cfg=d;guardar('cfg',cfg);document.activeElement.blur();aviso('Sincronizando…');sincronizar(true)};
   $('#cs').onclick=exportar;
+}
+// Correcciones de serie y número: solo se proponen en libros que siguen como cuando se revisaron
+function corregir(j){
+  if(j.tipo!=='biblioteca-series'||!Array.isArray(j.cambios))throw 0;
+  const X=j.cambios.filter(c=>{const l=libro(c.id);return l&&l.titulo===c.titulo&&(l.serie||'')===c.antes[0]&&(l.serie_num||'')===c.antes[1]}),z=$('#co'),no=j.cambios.length-X.length;
+  if(!X.length){z.innerHTML='<p>No queda nada por corregir.</p>';return}
+  const t=(s,n)=>esc(s)+(n?' · n.º '+esc(n):''),G=[['falta','Les falta la serie'],['nombre','Serie escrita de varias formas'],['duda','Por confirmar']];
+  z.innerHTML=`<form id="fco">${G.map(([g,n])=>{const Y=X.filter(c=>c.grupo===g);return Y.length?`<h3>${n} (${Y.length})</h3>${Y.map(c=>`<label class="ck cor"><input type="checkbox" value="${esc(c.id)}" ${g==='duda'?'':'checked'}><span><strong>${esc(c.titulo)}</strong><span>${c.antes[0]?`<s>${t(...c.antes)}</s> `:''}${t(c.serie,c.num)}</span>${c.nota?`<small>${esc(c.nota)}</small>`:''}</span></label>`).join('')}`:''}).join('')}${no?`<p class="sec">${no===1?'1 libro no aparece porque ya no está igual':no+' libros no aparecen porque ya no están igual'} que cuando se revisó.</p>`:''}<div class="fila pieco"><button class="pri"></button></div></form>`;
+  const f=$('#fco'),b=f.querySelector('button'),n=()=>{const k=f.querySelectorAll('input:checked').length;b.textContent=k===1?'Aplicar 1 cambio':`Aplicar ${k} cambios`;b.disabled=!k};n();f.onchange=n;
+  f.onsubmit=e=>{e.preventDefault();const S=new Set([...f.querySelectorAll('input:checked')].map(x=>x.value));
+    X.forEach(c=>{if(S.has(c.id))poner('libros',{...libro(c.id),serie:c.serie,serie_num:c.num,...(c.autor?{autor:c.autor}:{})})});
+    z.innerHTML=`<p>${S.size===1?'1 libro corregido':S.size+' libros corregidos'}.</p>`;aviso('Guardado');cambio()};
 }
 async function exportar(){
   const H=['titulo','autor','serie','serie_num','estado','fecha_lectura','lecturas','veces_leido','valoracion','etiquetas','reune'],J=['isbn','formato','edicion','editorial','paginas','anio','coleccion','situacion','fecha_entrada','precision_entrada','via','procedencia','precio','fecha_salida','sin_terminar','prestado_a','fecha_prestamo','visto','notas'];
