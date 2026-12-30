@@ -144,12 +144,23 @@ function pintar(){
   document.querySelectorAll('#nav a').forEach(x=>x.hash==='#/'+(({estanteria:'inicio',control:'datos',revision:'inicio',portadas:'inicio'})[r]||r)?x.setAttribute('aria-current','page'):x.removeAttribute('aria-current'));
   ({inicio,libros,anadir,estanteria,datos,ajustes,control:pantallaControl,portadas,revision,libro:ficha}[r]||inicio)(a,b);
 }
-let lugar={};// para volver a la lista en el mismo punto
-document.addEventListener('click',e=>{if(e.target.closest?.('a.carta'))lugar={h:location.hash,y:scrollY}},true);
+// Lista desde la que se abre una ficha: sirve para volver al mismo punto y pasar de un libro a otro
+let lugar={},pasos=0;
+const esFicha=h=>/^#\/libro\//.test(h);
+document.addEventListener('click',e=>{const a=e.target.closest?.('a.carta');if(a&&!esFicha(location.hash))lugar={h:location.hash,y:scrollY,ini:a.hash,ult:a.hash,L:[...(a.closest('#ls')||a.closest('.balda,.rejilla')||vista).querySelectorAll('a.carta')].map(x=>x.hash)}},true);
+function irA(d){const L=lugar.L||[],i=L.indexOf(location.hash);if(i<0||!L[i+d])return;lugar.ult=L[i+d];lugar.foco=d;location.replace(L[i+d])}
+document.addEventListener('keydown',e=>{if(esFicha(location.hash)&&/^Arrow(Left|Right)$/.test(e.key)&&!e.altKey&&!e.metaKey&&!e.ctrlKey&&!e.target.closest('input,select,textarea,dialog'))irA(e.key==='ArrowLeft'?-1:1)});
+function barraFicha(){
+  const L=lugar.L||[],i=L.indexOf(location.hash),f=(d,t,p)=>`<button data-ir="${d}" aria-label="${t}" ${L[i+d]?'':'disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${p}"/></svg></button>`;
+  return`<div class="nav-f"><button id="vol"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg>Volver</button>${i>=0&&L.length>1?`<div role="group" aria-label="Libros de la lista">${f(-1,'Libro anterior','M10 3L5 8l5 5')}<span>${i+1} de ${L.length}</span>${f(1,'Libro siguiente','M6 3l5 5-5 5')}</div>`:''}</div>`;
+}
 addEventListener('hashchange',ev=>{
-  const de=new URL(ev.oldURL).hash,vuelve=/^#\/libro\//.test(de)&&location.hash===lugar.h;
-  if(!/^#\/(libro|anadir)\//.test(location.hash)&&!vuelve)preset='';
-  scrollTo(0,0);pintar();if(vuelve)scrollTo(0,lugar.y)});
+  pasos++;const de=new URL(ev.oldURL).hash,vuelve=esFicha(de)&&location.hash===lugar.h,fuera=!/^#\/(libro|anadir)\//.test(location.hash);
+  if(fuera&&!vuelve)preset='';
+  scrollTo(0,0);pintar();
+  if(vuelve){scrollTo(0,lugar.y);if(lugar.ult!==lugar.ini)[...vista.querySelectorAll('a.carta')].find(x=>x.hash===lugar.ult)?.scrollIntoView({block:'center',inline:'center'})}
+  if(fuera)lugar={};
+  if(lugar.foco){$(`[data-ir="${lugar.foco}"]:not(:disabled)`)?.focus({preventScroll:true});lugar.foco=0}});
 const li=(l,et)=>`<li><a href="#/libro/${esc(l.id)}">${portada(l,undefined,'mini')}<span class="t"><strong>${esc(l.titulo)}</strong><span class="sec">${esc(l.autor)}</span></span><span class="et">${et}</span></a></li>`;
 // Dibujo de cada estado, en una cuadrícula de 16
 const DIBUJO={leido:'M4.5 8.4l2.4 2.4 4.8-5.2',pendiente:'M5 3.8h6v8.6l-3-2.3-3 2.3z',donado:'M8 12.2C4.6 9.9 3.7 8.200 3.7 6.700a2.1 2.100 0 0 1 4.300-.6 2.1 2.100 0 0 1 4.300.6c0 1.500-.9 3.200-4.300 5.500z',prestado:'M3.800 6.200h7.600M9.200 4l2.200 2.200M12.200 9.800H4.600M6.800 12L4.600 9.800',perdido:'M6 6.300a2 2 0 1 1 2.900 1.800c-.6.300-.9.700-.9 1.300M8 11.700v.1',otro:'M4.200 4.200v7.600M7.200 4.200v7.600M9.800 4.500l2.200 7.200'};
@@ -322,7 +333,7 @@ function tarjetaEj(e){
 function ficha(id,eid){
   const l=libro(id);if(!l){vista.innerHTML='<h1>No encontrado</h1><a href="#/libros">Volver a los libros</a>';return}
   const E=ejs(id),e0=E.find(e=>e.id===eid)||principal(l),mu=E.length>1,f=fuentes(l,e0||[])[0],enCasa=e0?.situacion==='casa',LE=lecturas(l),sf=propio(l)?Math.max(+l.veces_leido||1,1)-LE.length:0,he=propio(l)?null:heredadas().get(id),RE=reune(l),TO=tomosDe(l),ot=E.filter(e=>e!==e0);
-  vista.innerHTML=`<div class="hero">${f&&(PORTADA.test(l.portada)||PORTADA.test(e0?.portada)||typeof hallada[clave(l,e0)]==='string')?`<img class="fondo" src="${esc(f)}" alt="">`:''}${portada(l,e0||[],'gran')}<h1>${esc(l.titulo)}</h1><p>${esc(l.autor)}</p>${l.serie?`<p class="sec">${esc(l.serie)}${l.serie_num?', n.º '+esc(l.serie_num):''}</p>`:''}
+  vista.innerHTML=`${barraFicha()}<div class="hero">${f&&(PORTADA.test(l.portada)||PORTADA.test(e0?.portada)||typeof hallada[clave(l,e0)]==='string')?`<img class="fondo" src="${esc(f)}" alt="">`:''}${portada(l,e0||[],'gran')}<h1>${esc(l.titulo)}</h1><p>${esc(l.autor)}</p>${l.serie?`<p class="sec">${esc(l.serie)}${l.serie_num?', n.º '+esc(l.serie_num):''}</p>`:''}
   <p class="estado">${esLeido(l)?'Leído':esc(ESTADOS[l.estado]||'')}${esLeido(l)&&fLeido(l)?' · '+esc(fmt(fLeido(l))):''}</p>
   ${esLeido(l)||nota(l)?`<button id="nt" class="nota" aria-label="${nota(l)?`Tu nota: ${num(nota(l))} de 5. Cambiar`:'Poner nota'}">${estrellas(nota(l))}<b>${nota(l)?num(nota(l)):'Poner nota'}</b></button><div id="ne"></div>`:''}</div>
   ${enCasa&&!esLeido(l)?`<div class="fila centro"><button class="pri" id="fin">Lo he terminado</button></div>`:''}
@@ -340,6 +351,8 @@ function ficha(id,eid){
   <div class="dos"><div><label>Serie<input name="serie" value="${esc(l.serie)}"></label></div><div><label>Número<input name="serie_num" value="${esc(l.serie_num)}"></label></div></div>
   <label>Etiquetas<input name="etiquetas" value="${esc(l.etiquetas)}"></label><label>Notas<textarea name="notas" rows="3">${esc(l.notas)}</textarea></label><div class="fila"><button class="pri">Guardar</button></div></form></details>`;
   const cambia=o=>{poner('libros',{...libro(id),...o});aviso('Guardado');pintar();cambio()};
+  $('#vol').onclick=()=>pasos?history.back():location.hash='#/libros';
+  $('.nav-f').addEventListener('click',ev=>{const b=ev.target.closest('[data-ir]');if(b)irA(+b.dataset.ir)});
   if($('#fin'))$('#fin').onclick=()=>cambia(conLecturas([hoy()],1));
   const editarLectura=i=>{
     const z=$('#lz'),nueva=i<0;
