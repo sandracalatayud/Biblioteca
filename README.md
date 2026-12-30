@@ -30,3 +30,7 @@ El lector de códigos es [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) (li
 ## Revisión y préstamos
 
 Inicio › Revisión de biblioteca. El avance se guarda en la hoja (columna `visto` y pestaña `Revisiones`), así que se puede seguir en otro dispositivo. Necesita la última versión de `apps-script/Codigo.gs`: pegarla y publicar con Gestionar implementaciones › Editar › Versión nueva.
+
+## Cargar correcciones
+
+Ajustes › Cargar correcciones acepta un archivo JSON con series por corregir y libros por añadir. Muestra los cambios antes de aplicarlos. Ese archivo contiene tus datos: no lo subas a este repositorio.
