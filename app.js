@@ -135,6 +135,7 @@ document.addEventListener('load',e=>{const i=e.target;if(!i.dataset?.l)return;
 
 /* ---------- Vistas ---------- */
 const ruta=()=>(location.hash.replace(/^#\//,'')||'inicio').split('/');
+const VERSION='2026-12-31';// se ve en Ajustes, para saber si la app está al día
 const PRINCIPALES=['inicio','libros','estanteria','datos','ajustes','control'];
 let parar=()=>{};
 function pintar(){
@@ -902,7 +903,7 @@ function ajustes(){
   vista.innerHTML=`<h1>Ajustes</h1><h2>Conexión con tu hoja</h2><form id="fc"><label>Dirección de la aplicación web<input name="url" type="url" autocapitalize="off" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(cfg.url)}"></label><label>Clave<input name="clave" type="password" autocomplete="off" value="${esc(cfg.clave)}"></label><div class="fila"><button class="pri">Guardar y sincronizar</button></div></form>
   <p class="sec">${ultima?'Última sincronización: '+new Date(ultima).toLocaleString('es-ES'):'Todavía no se ha sincronizado.'} ${nPend()?nPend()+' cambios sin enviar.':''}</p><p class="av">${esc(errorSync)}</p>
   <h2>Copia de seguridad</h2><p class="sec">Descarga todos los datos en un archivo CSV.</p><div class="fila"><button id="cs">Exportar copia</button></div>
-  <h2>Cargar correcciones</h2><p class="sec">Para corregir series o añadir libros que faltan. Verás los cambios antes de aplicarlos.</p><div class="fila"><label class="arch">Elegir archivo<input type="file" id="ic" accept=".json,application/json"></label></div><div id="co"></div>`;
+  <h2>Cargar correcciones</h2><p class="sec">Para corregir series o añadir libros que faltan. Verás los cambios antes de aplicarlos.</p><div class="fila"><label class="arch">Elegir archivo<input type="file" id="ic" accept=".json,application/json"></label></div><div id="co"></div><p class="sec">Versión del ${fmt(VERSION)}</p>`;
   $('#ic').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{corregir(JSON.parse(await f.text()))}catch{$('#co').innerHTML='';aviso('Este archivo no es de correcciones')}e.target.value=''};
   $('#fc').onsubmit=e=>{e.preventDefault();const d=leerForm(e.target);if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(d.url))return aviso('La dirección debe ser de script.google.com y terminar en /exec');cfg=d;guardar('cfg',cfg);document.activeElement.blur();aviso('Sincronizando…');sincronizar(true)};
   $('#cs').onclick=exportar;
