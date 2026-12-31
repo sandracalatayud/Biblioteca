@@ -135,7 +135,7 @@ document.addEventListener('load',e=>{const i=e.target;if(!i.dataset?.l)return;
 
 /* ---------- Vistas ---------- */
 const ruta=()=>(location.hash.replace(/^#\//,'')||'inicio').split('/');
-const VERSION='2026-12-31';// se ve en Ajustes, para saber si la app está al día
+const VERSION='2026-12-31 08:40';// se ve en Ajustes, para saber si la app está al día
 const PRINCIPALES=['inicio','libros','estanteria','datos','ajustes','control'];
 let parar=()=>{};
 function pintar(){
@@ -167,7 +167,8 @@ const li=(l,et)=>`<li><a href="#/libro/${esc(l.id)}">${portada(l,undefined,'mini
 const DIBUJO={leido:'M4.5 8.4l2.4 2.4 4.8-5.2',pendiente:'M5 3.8h6v8.6l-3-2.3-3 2.3z',donado:'M8 12.2C4.6 9.9 3.7 8.200 3.7 6.700a2.1 2.100 0 0 1 4.300-.6 2.1 2.100 0 0 1 4.300.6c0 1.500-.9 3.200-4.300 5.500z',prestado:'M3.800 6.200h7.600M9.200 4l2.200 2.200M12.200 9.800H4.600M6.800 12L4.600 9.800',perdido:'M6 6.300a2 2 0 1 1 2.900 1.800c-.6.300-.9.700-.9 1.300M8 11.700v.1',otro:'M4.200 4.200v7.600M7.200 4.200v7.600M9.800 4.500l2.200 7.200'};
 // Estado de un ejemplar en una palabra: [clase, texto]
 const marcaEstado=(l,e)=>e.situacion!=='casa'?[e.situacion,SITUACION[e.situacion]]:prestado(e)?['prestado','Prestado']:esLeido(l)?['leido','Leído']:['pendiente','sin_dato',''].includes(l.estado||'')?['pendiente','Pendiente']:['otro',l.estado==='coleccion'?'Colección':ESTADOS[l.estado]||'Pendiente'];
-const carta=(l,E,pie='',cl='',est)=>`<a class="carta ${cl}" href="#/libro/${esc(l.id)}${clave(l,E)!==l.id?'/'+esc(E.id):''}" aria-label="${esc(l.titulo+', '+l.autor+(est?'. '+est[1]:'')+(pie?'. '+pie:''))}">${portada(l,E)}${est?`<span class="ste ${est[0]}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${DIBUJO[est[0]]}"/></svg><span>${esc(est[1])}</span>${est[2]?`<b>★\u2009${num(est[2])}</b>`:''}</span>`:''}${pie?`<span class="pie">${esc(pie)}</span>`:''}</a>`;
+const etiqueta=est=>`<span class="ste ${est[0]}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${DIBUJO[est[0]]}"/></svg><span>${esc(est[1])}</span>${est[2]?`<b>★\u2009${num(est[2])}</b>`:''}</span>`;
+const carta=(l,E,pie='',cl='',est)=>`<a class="carta ${cl}" href="#/libro/${esc(l.id)}${clave(l,E)!==l.id?'/'+esc(E.id):''}" aria-label="${esc(l.titulo+', '+l.autor+(est?'. '+est[1]:'')+(pie?'. '+pie:''))}">${portada(l,E)}${est?etiqueta(est):''}${pie?`<span class="pie">${esc(pie)}</span>`:''}</a>`;
 const balda=(t,X,h)=>X.length?`<section><div class="cabeza"><h2>${t}</h2>${h?`<a href="${h}">Ver todos</a>`:''}</div><div class="balda">${X.join('')}</div></section>`:'';
 const vacio=()=>!db.libros.length&&!cfg.url?'<p>Aún no hay libros. Conecta tu hoja en <a href="#/ajustes">Ajustes</a> o añade el primero.</p>':'';
 const esPend=x=>x.casa.length&&!esLeido(x.l)&&!repetido(x.l)&&x.l.estado!=='coleccion';// los de colección no son para leer
@@ -333,14 +334,16 @@ function tarjetaEj(e){
 }
 function ficha(id,eid){
   const l=libro(id);if(!l){vista.innerHTML='<h1>No encontrado</h1><a href="#/libros">Volver a los libros</a>';return}
-  const E=ejs(id),e0=E.find(e=>e.id===eid)||principal(l),mu=E.length>1,f=fuentes(l,e0||[])[0],enCasa=e0?.situacion==='casa',LE=lecturas(l),sf=propio(l)?Math.max(+l.veces_leido||1,1)-LE.length:0,he=propio(l)?null:heredadas().get(id),RE=reune(l),TO=tomosDe(l),ot=E.filter(e=>e!==e0);
-  vista.innerHTML=`${barraFicha()}<div class="hero">${f&&(PORTADA.test(l.portada)||PORTADA.test(e0?.portada)||typeof hallada[clave(l,e0)]==='string')?`<img class="fondo" src="${esc(f)}" alt="">`:''}${portada(l,e0||[],'gran')}<h1>${esc(l.titulo)}</h1><p>${esc(l.autor)}</p>${l.serie?`<p class="sec">${esc(l.serie)}${l.serie_num?', n.º '+esc(l.serie_num):''}</p>`:''}
-  <p class="estado">${esLeido(l)?'Leído':esc(ESTADOS[l.estado]||'')}${esLeido(l)&&fLeido(l)?' · '+esc(fmt(fLeido(l))):''}</p>
-  ${esLeido(l)||nota(l)?`<button id="nt" class="nota" aria-label="${nota(l)?`Tu nota: ${num(nota(l))} de 5. Cambiar`:'Poner nota'}">${estrellas(nota(l))}<b>${nota(l)?num(nota(l)):'Poner nota'}</b></button><div id="ne"></div>`:''}</div>
-  ${enCasa&&!esLeido(l)?`<div class="fila centro"><button class="pri" id="fin">Lo he terminado</button></div>`:''}
-  <h2>Lecturas</h2>${LE.length?`<ul class="lista lec">${LE.map((f,i)=>`<li><div class="f"><span>${esc(fmt(f))}</span><button class="enl" data-f="${i}" aria-label="Cambiar la lectura de ${esc(fmt(f))}">Cambiar</button></div></li>`).join('')}</ul>`:''}
+  const E=ejs(id),e0=E.find(e=>e.id===eid)||principal(l),mu=E.length>1,f=fuentes(l,e0||[])[0],enCasa=e0?.situacion==='casa',LE=lecturas(l),sf=propio(l)?Math.max(+l.veces_leido||1,1)-LE.length:0,he=propio(l)?null:heredadas().get(id),RE=reune(l),TO=tomosDe(l),ot=E.filter(e=>e!==e0),
+    // la lectura, cuando la etiqueta de la portada no la dice entera
+    lei=esLeido(l)?'Leído'+(fLeido(l)?' · '+fmt(fLeido(l)):''):enCasa&&!prestado(e0)?'':ESTADOS[l.estado]||'';
+  vista.innerHTML=`${barraFicha()}<div class="hero">${f&&(PORTADA.test(l.portada)||PORTADA.test(e0?.portada)||typeof hallada[clave(l,e0)]==='string')?`<img class="fondo" src="${esc(f)}" alt="">`:''}<div class="tapa">${portada(l,e0||[],'gran')}${e0?etiqueta(marcaEstado(l,e0)):''}</div><div class="dat"><h1>${esc(l.titulo)}</h1><p>${esc(l.autor)}</p>${l.serie?`<p class="sec">${esc(l.serie)}${l.serie_num?', n.º\u00a0'+esc(l.serie_num):''}</p>`:''}
+  ${lei?`<p class="estado">${esc(lei)}</p>`:''}
+  ${esLeido(l)||nota(l)?`<button id="nt" class="nota" aria-label="${nota(l)?`Tu nota: ${num(nota(l))} de 5. Cambiar`:'Poner nota'}">${estrellas(nota(l))}<b>${nota(l)?num(nota(l)):'Poner nota'}</b></button>`:''}
+  ${enCasa&&!esLeido(l)?`<button class="pri" id="fin">Lo he terminado</button>`:''}</div>${esLeido(l)||nota(l)?'<div id="ne"></div>':''}</div>
+  <div class="cabeza"><h2>Lecturas</h2><button class="enl" id="al">${sf&&!LE.length?'Poner fecha':'Añadir lectura'}</button></div>${LE.length?`<ul class="lista lec">${LE.map((f,i)=>`<li><div class="f"><span>${esc(fmt(f))}</span><button class="enl" data-f="${i}" aria-label="Cambiar la lectura de ${esc(fmt(f))}">Cambiar</button></div></li>`).join('')}</ul>`:''}
   ${sf?`<p class="sec">${sf===1?(LE.length?'1 lectura más sin fecha.':'Leído, sin fecha.'):`${sf} lecturas ${LE.length?'más ':''}sin fecha.`}</p>`:!LE.length?`<p class="sec">${he?`Cuenta como leído por ${he.de.map(x=>`<a href="#/libro/${esc(x.id)}">${esc(x.titulo)}</a>`).join(', ')}.`:'Sin lecturas anotadas.'}</p>`:''}
-  <div class="fila"><button id="al">${sf&&!LE.length?'Poner fecha':'Añadir lectura'}</button></div><div id="lz"></div>
+  <div id="lz"></div>
   <h2>${mu?'Esta edición':'Tu ejemplar'}</h2>
   ${e0?tarjetaEj(e0):''}
   ${mu?`<h2>${ot.length===1?'Tu otra edición':'Tus otras ediciones'}</h2><div class="rejilla">${ot.map(e=>carta(l,e,[e.edicion,estadoEj(e)].filter(Boolean).join(' · '),e.situacion==='casa'?'':'fuera')).join('')}</div>`:''}
@@ -903,7 +906,7 @@ function ajustes(){
   vista.innerHTML=`<h1>Ajustes</h1><h2>Conexión con tu hoja</h2><form id="fc"><label>Dirección de la aplicación web<input name="url" type="url" autocapitalize="off" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(cfg.url)}"></label><label>Clave<input name="clave" type="password" autocomplete="off" value="${esc(cfg.clave)}"></label><div class="fila"><button class="pri">Guardar y sincronizar</button></div></form>
   <p class="sec">${ultima?'Última sincronización: '+new Date(ultima).toLocaleString('es-ES'):'Todavía no se ha sincronizado.'} ${nPend()?nPend()+' cambios sin enviar.':''}</p><p class="av">${esc(errorSync)}</p>
   <h2>Copia de seguridad</h2><p class="sec">Descarga todos los datos en un archivo CSV.</p><div class="fila"><button id="cs">Exportar copia</button></div>
-  <h2>Cargar correcciones</h2><p class="sec">Para corregir series o añadir libros que faltan. Verás los cambios antes de aplicarlos.</p><div class="fila"><label class="arch">Elegir archivo<input type="file" id="ic" accept=".json,application/json"></label></div><div id="co"></div><p class="sec">Versión del ${fmt(VERSION)}</p>`;
+  <h2>Cargar correcciones</h2><p class="sec">Para corregir series o añadir libros que faltan. Verás los cambios antes de aplicarlos.</p><div class="fila"><label class="arch">Elegir archivo<input type="file" id="ic" accept=".json,application/json"></label></div><div id="co"></div><p class="sec">Versión del ${fmt(VERSION.slice(0,10))}, ${VERSION.slice(11)}</p>`;
   $('#ic').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{corregir(JSON.parse(await f.text()))}catch{$('#co').innerHTML='';aviso('Este archivo no es de correcciones')}e.target.value=''};
   $('#fc').onsubmit=e=>{e.preventDefault();const d=leerForm(e.target);if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(d.url))return aviso('La dirección debe ser de script.google.com y terminar en /exec');cfg=d;guardar('cfg',cfg);document.activeElement.blur();aviso('Sincronizando…');sincronizar(true)};
   $('#cs').onclick=exportar;
