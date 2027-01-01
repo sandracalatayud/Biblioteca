@@ -142,7 +142,7 @@ document.addEventListener('load',e=>{const i=e.target;if(!i.dataset?.l)return;
 
 /* ---------- Vistas ---------- */
 const ruta=()=>(location.hash.replace(/^#\//,'')||'inicio').split('/');
-const VERSION='2027-01-01 17:20';// se ve en Ajustes, para saber si la app está al día
+const VERSION='2027-01-01 17:45';// se ve en Ajustes, para saber si la app está al día
 const PRINCIPALES=['inicio','libros','estanteria','datos','ajustes','control'];
 let parar=()=>{};
 function pintar(){
@@ -329,7 +329,7 @@ function elegirTomo(l,cambia){
 }
 
 // Tarjeta de un ejemplar: situación, datos y acciones
-const TRAZO={...DIBUJO,casa:'M2.800 7.600L8 3.200l5.200 4.400M4.300 6.800v5.700h7.400V6.800M6.900 12.500V9.300h2.200v3.200',devuelto:'M4.500 8.400l2.400 2.400 4.800-5.200',prestar:DIBUJO.prestado,salida:'M3.500 4.500h9v8h-9zM3.500 7h9M6 3v2.500M10 3v2.500',editar:'M3.500 12.500l.6-2.600 6.300-6.300 2 2-6.300 6.300z'};
+const TRAZO={...DIBUJO,casa:'M2.800 7.600L8 3.200l5.200 4.400M4.300 6.800v5.700h7.400V6.800M6.900 12.500V9.300h2.200v3.200',revision:'M3 5.500V3h2.500M10.500 3H13v2.500M13 10.500V13h-2.500M5.500 13H3v-2.500M5.800 5.800v4.400M8 5.800v4.400M10.200 5.800v4.400',devuelto:'M4.500 8.400l2.400 2.400 4.800-5.200',prestar:DIBUJO.prestado,salida:'M3.500 4.500h9v8h-9zM3.500 7h9M6 3v2.500M10 3v2.500',editar:'M3.500 12.500l.6-2.600 6.300-6.300 2 2-6.300 6.300z'};
 const trazo=k=>`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${TRAZO[k]}"/></svg>`;
 function tarjetaEj(e){
   const pr=prestado(e),fu=e.situacion!=='casa',k=pr?'prestado':e.situacion,
@@ -339,6 +339,28 @@ function tarjetaEj(e){
   return`<div class="ej tuyo ${k}" data-id="${esc(e.id)}"><div class="sit"><i>${trazo(k)}</i><div><strong>${estadoEj(e)}</strong>${sub?`<span>${esc(sub)}</span>`:''}</div></div>
    <dl>${D.map(([t,v])=>`<div><dt>${t}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${e.notas?`<p class="apunte">${esc(e.notas)}</p>`:''}
    <div class="acc">${A.map(([a,t])=>`<button data-a="${a}" class="${a==='devuelto'||ev&&a==='vendido'?'pri':''}">${trazo(a)}${t}</button>`).join('')}</div><div class="z"></div></div>`;
+}
+// Estrellas con cuartos. Con «ok» lleva su propio botón de guardar; sin él, devuelve cómo leer la nota elegida
+function ponerNota(z,n,ok){
+  const ver=()=>{z.innerHTML=`<div class="notas">${[1,2,3,4,5].map(k=>`<button type="button" data-n="${k}" aria-label="${k} ${k===1?'estrella':'estrellas'}" class="${k<=n?'on':''}">★</button>`).join('')}</div><div class="fila centro"><button type="button" data-n="-" aria-label="Un cuarto menos">− ¼</button><b class="nv" role="status">${n?num(n):'Sin nota'}</b><button type="button" data-n="+" aria-label="Un cuarto más">+ ¼</button></div>${ok?'<div class="fila centro"><button class="pri" data-n="ok">Guardar nota</button></div>':''}`};
+  z.onclick=ev=>{const k=ev.target.dataset?.n;if(!k)return;if(k==='ok')return ok(n);n=k==='-'?Math.max(0,n-.25):k==='+'?Math.min(5,n+.25):+k;ver();z.querySelector(`[data-n="${k}"]`).focus({preventScroll:true})};
+  ver();return()=>n;
+}
+// Al terminar un libro: nota y destino. La lectura ya está guardada, así que cerrarlo no pierde nada
+function alTerminar(id,eid){
+  const l=libro(id),e=db.ejemplares.find(x=>x.id===eid),sale=e&&e.situacion==='casa'&&e.coleccion==='biblioteca'&&!prestado(e)&&!digital(e),d=document.createElement('dialog');let q='casa';
+  d.className='fin-d';d.setAttribute('aria-labelledby','fdt');
+  d.innerHTML=`<div class="cabeza"><h2 id="fdt">Libro terminado</h2><button class="enl" data-x>Ahora no</button></div><div class="cu"><p class="sec">${esc(l.titulo)}</p><h3>¿Qué nota le pones?</h3><div class="nz"></div>${sale?`<h3>¿Qué haces con él?</h3><div class="acc">${[['casa','Me lo quedo'],['donado','Donar'],['en_venta','Vender']].map(([k,t])=>`<button type="button" data-q="${k}" aria-pressed="${k===q}">${trazo(k)}${t}</button>`).join('')}</div>`:''}</div><div class="pie-d"><button class="pri" data-g>Guardar</button></div>`;
+  document.body.append(d);const val=ponerNota(d.querySelector('.nz'),nota(l)),cierra=()=>d.close();
+  addEventListener('hashchange',cierra);d.onclose=()=>{removeEventListener('hashchange',cierra);d.remove()};
+  d.addEventListener('click',ev=>{
+    if(ev.target===d||ev.target.closest('[data-x]'))return d.close();
+    const b=ev.target.closest('[data-q]');if(b){q=b.dataset.q;d.querySelectorAll('[data-q]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));return}
+    if(!ev.target.closest('[data-g]'))return;
+    const n=val();if(n!==nota(libro(id)))poner('libros',{...libro(id),valoracion:n?String(n):''});
+    const y=db.ejemplares.find(x=>x.id===eid);if(q!=='casa'&&y?.situacion==='casa')sacar(y,q,hoy(),'leido');
+    d.close();aviso({casa:'Guardado',donado:'Guardado como donado hoy',en_venta:'Guardado para vender'}[q]);pintar();cambio()});
+  d.showModal();
 }
 function ficha(id,eid){
   const l=libro(id);if(!l){vista.innerHTML='<h1>No encontrado</h1><a href="#/libros">Volver a los libros</a>';return}
@@ -366,25 +388,23 @@ function ficha(id,eid){
   $('#vol').onclick=()=>pasos?history.back():location.hash='#/libros';
   $('.nav-f').addEventListener('click',ev=>{const b=ev.target.closest('[data-ir]');if(b)irA(+b.dataset.ir)});
   if($('#prx'))$('#prx').onclick=()=>{ponProxima(l,!enProx);aviso(enProx?'Quitado de próximas lecturas':'Añadido a próximas lecturas');pintar();cambio()};
-  if($('#fin'))$('#fin').onclick=()=>cambia(conLecturas([hoy()],1));
+  if($('#fin'))$('#fin').onclick=()=>{cambia(conLecturas([hoy()],1));alTerminar(id,e0?.id)};
   const editarLectura=i=>{
     const z=$('#lz'),nueva=i<0;
     const campo=(cal,v)=>cal?`<label>¿Cuándo lo terminaste?<input name="f" type="date" max="${hoy()}" value="${esc(v)}"></label><button type="button" class="enl" data-m>Solo sé el mes o el año</button>`:`${inFecha('f',v,'¿Cuándo lo terminaste?')}<button type="button" class="enl" data-m>Elegir en el calendario</button>`;
     z.innerHTML=`<form class="ej" novalidate><div class="cuando"></div><div class="fila"><button class="pri">Guardar</button>${nueva?'<button type="button" data-h>Hoy</button>':'<button type="button" class="pel" data-q>Quitar</button>'}</div></form>`;
-    const f=z.firstChild,resto=LE.filter((_,k)=>k!==i),pon=(L,n)=>{if(L.length>1&&cfg.url&&!conTomos)return faltaCodigo(z,'guardar más de una lectura por libro');cambia(conLecturas(L,n))};
+    const f=z.firstChild,resto=LE.filter((_,k)=>k!==i),pon=(L,n)=>{if(L.length>1&&cfg.url&&!conTomos)return void faltaCodigo(z,'guardar más de una lectura por libro');cambia(conLecturas(L,n));return true};
     // Calendario del dispositivo, o texto si solo se sabe el mes o el año
     let cal=nueva||LE[i].length===10;
     const abrir=v=>{f.querySelector('.cuando').innerHTML=campo(cal,v);f.f.focus();if(cal)try{f.f.showPicker()}catch{}f.querySelector('[data-m]').onclick=()=>{cal=!cal;abrir('')}};
-    abrir(nueva?'':LE[i]);f.onsubmit=ev=>{ev.preventDefault();const v=cal?f.f.value:leerFecha(f.f.value);if(!v||v>hoy())return aviso(v?'Esa fecha todavía no ha llegado':cal?'Elige una fecha':'Escribe una fecha válida');if(resto.includes(v))return aviso('Esa lectura ya está anotada');pon([...resto,v],propio(l)?+l.veces_leido:1)};
+    abrir(nueva?'':LE[i]);f.onsubmit=ev=>{ev.preventDefault();const v=cal?f.f.value:leerFecha(f.f.value);if(!v||v>hoy())return aviso(v?'Esa fecha todavía no ha llegado':cal?'Elige una fecha':'Escribe una fecha válida');if(resto.includes(v))return aviso('Esa lectura ya está anotada');if(pon([...resto,v],propio(l)?+l.veces_leido:1)&&nueva&&v>=new Date(Date.now()-2592e6).toISOString().slice(0,v.length))alTerminar(id,e0?.id)};
     if(nueva)f.querySelector('[data-h]').onclick=()=>{f.f.value=cal?hoy():hoy().split('-').reverse().join('/')};
     else f.querySelector('[data-q]').onclick=()=>pon(resto,+l.veces_leido-1)};
   $('#al').onclick=()=>editarLectura(-1);
   if($('.lec'))$('.lec').onclick=ev=>{const i=ev.target.dataset?.f;if(i)editarLectura(+i)};
   if($('#tm'))$('#tm').onclick=()=>elegirTomo(l,cambia);
   $('#cp').onclick=()=>elegirPortada(l,e0);
-  if($('#nt'))$('#nt').onclick=()=>{let n=nota(l);const z=$('#ne');if(z.innerHTML){z.innerHTML='';return}
-    const ver=()=>{z.innerHTML=`<div class="notas">${[1,2,3,4,5].map(k=>`<button data-n="${k}" aria-label="${k} estrellas" class="${k<=n?'on':''}">★</button>`).join('')}</div><div class="fila centro"><button data-n="-" aria-label="Un cuarto menos">− ¼</button><b class="nv" role="status">${n?num(n):'Sin nota'}</b><button data-n="+" aria-label="Un cuarto más">+ ¼</button></div><div class="fila centro"><button class="pri" data-n="ok">Guardar nota</button></div>`};
-    z.onclick=ev=>{const k=ev.target.dataset?.n;if(!k)return;if(k==='ok')return cambia({valoracion:n?String(n):''});n=k==='-'?Math.max(0,n-.25):k==='+'?Math.min(5,n+.25):+k;ver();z.querySelector(`[data-n="${k}"]`).focus({preventScroll:true})};ver()};
+  if($('#nt'))$('#nt').onclick=()=>{const z=$('#ne');if(z.innerHTML)z.innerHTML='';else ponerNota(z,nota(l),n=>cambia({valoracion:n?String(n):''}))};
   $('#fl').onsubmit=ev=>{ev.preventDefault();const d=leerForm(ev.target);
     if(d.estado==='leido')d.veces_leido=String(Math.max(+d.veces_leido||1,LE.length));
     if(d.estado!=='leido'&&l.estado==='leido')d.veces_leido='0';
@@ -501,8 +521,10 @@ let luego;const cambioLuego=()=>{clearTimeout(luego);luego=setTimeout(cambio,400
 let refrescarRev=null;
 function tarjetaRev(){
   if(!db.libros.length)return'';const r=enMarcha();if(!r)return'<p><a class="bt" href="#/revision">Revisar la biblioteca</a></p>';
-  const x=listaRev(r),t=x.vistos.length+x.faltan.length;
-  return`<a class="tbr rev" href="#/revision"><span><b>${x.vistos.length} de ${t}</b>Revisión en marcha. Toca para seguir</span></a>`;
+  const x=listaRev(r),v=x.vistos.length,n=x.faltan.length,t=v+n;
+  return`<a class="rev" href="#/revision"><span class="cab"><i>${trazo('revision')}</i><span><strong>Revisión en marcha</strong><small>Empezada ${fmt(diaDe(r.inicio))}</small></span></span>
+  <progress max="${t||1}" value="${v}" aria-hidden="true"></progress><span class="cua"><span><b>${v}</b> ${v===1?'visto':'vistos'}</span><span>${n?(n===1?'Falta ':'Faltan ')+n:'Ya están todos'}</span></span>
+  <span class="bt pri">${n?'Seguir con la revisión':'Terminar la revisión'}</span></a>`;
 }
 function revision(sub){
   refrescarRev=null;
