@@ -7,7 +7,7 @@
  */
 const COLUMNAS = {
   Libros: ['id','titulo','autor','serie','serie_num','estado','fecha_lectura','veces_leido','valoracion','etiquetas','portada','notas','actualizado','lecturas','reune'],
-  Ejemplares: ['id','libro_id','isbn','formato','edicion','editorial','paginas','anio','coleccion','situacion','fecha_entrada','precision_entrada','origen_fecha','via','procedencia','precio','fecha_salida','precision_salida','sin_terminar','notas','actualizado','portada','prestado_a','fecha_prestamo','visto'],
+  Ejemplares: ['id','libro_id','isbn','formato','edicion','editorial','paginas','anio','coleccion','situacion','fecha_entrada','precision_entrada','origen_fecha','via','procedencia','precio','fecha_salida','precision_salida','sin_terminar','notas','actualizado','portada','prestado_a','fecha_prestamo','visto','precio_venta'],
   Control: ['id','inicio','actualizado'],
   Revisiones: ['id','inicio','fin','total','vistos','nuevos','recuperados','corregidos','perdidos','donados','prestados','sin_localizar','notas','actualizado']
 };

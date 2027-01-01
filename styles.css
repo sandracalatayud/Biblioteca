@@ -137,3 +137,7 @@ main[data-r=datos]{columns:2;column-gap:56px}.ancho{column-span:all}.cuatro{grid
 @media(min-width:900px){.nav-f+.hero{grid-template-columns:180px minmax(0,1fr);gap:0 32px;padding-left:32px;padding-right:32px;-webkit-mask-image:none;mask-image:none}.dat h1{font-size:34px}.nav-f+.hero .fondo{-webkit-mask-image:radial-gradient(48% 60% at 50% 40%,#000 20%,#0000);mask-image:radial-gradient(48% 60% at 50% 40%,#000 20%,#0000)}}
 .nav-f+.hero{padding-left:16px;padding-right:16px}@media(min-width:900px){.nav-f+.hero{padding-left:32px;padding-right:32px}}
 input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:left}input[type=date]::-webkit-date-and-time-value{text-align:left}.cuando .enl{min-height:44px}
+.ste.en_venta{--c:#b0561a}.ste.vendido{--c:#1d7780}.tuyo.en_venta{--c:#b0561a;--f:var(--p3)}.tuyo.vendido{--c:#1d7780;--f:var(--p4)}
+@media(max-width:420px){.acc:has(>:nth-child(5)){gap:5px;padding-left:12px;padding-right:12px}.acc:has(>:nth-child(5)) button{font-size:12px;letter-spacing:-.01em;padding-left:0;padding-right:0}}
+#dc .seg{flex-wrap:wrap}#dc .seg button{padding:0 9px}
+@media(max-width:350px){.acc:has(>:nth-child(5)){flex-wrap:wrap}.acc:has(>:nth-child(5)) button{flex-basis:30%}}
