@@ -135,7 +135,7 @@ document.addEventListener('load',e=>{const i=e.target;if(!i.dataset?.l)return;
 
 /* ---------- Vistas ---------- */
 const ruta=()=>(location.hash.replace(/^#\//,'')||'inicio').split('/');
-const VERSION='2026-12-31 08:40';// se ve en Ajustes, para saber si la app está al día
+const VERSION='2027-01-01 11:55';// se ve en Ajustes, para saber si la app está al día
 const PRINCIPALES=['inicio','libros','estanteria','datos','ajustes','control'];
 let parar=()=>{};
 function pintar(){
@@ -360,10 +360,14 @@ function ficha(id,eid){
   if($('#fin'))$('#fin').onclick=()=>cambia(conLecturas([hoy()],1));
   const editarLectura=i=>{
     const z=$('#lz'),nueva=i<0;
-    z.innerHTML=`<form class="ej">${inFecha('f',nueva?'':LE[i],'¿Cuándo lo terminaste?')}<p class="sec">Vale solo el mes o el año.</p><div class="fila"><button class="pri">Guardar</button>${nueva?'<button type="button" data-h>Hoy</button>':'<button type="button" class="pel" data-q>Quitar</button>'}</div></form>`;
+    const campo=(cal,v)=>cal?`<label>¿Cuándo lo terminaste?<input name="f" type="date" max="${hoy()}" value="${esc(v)}"></label><button type="button" class="enl" data-m>Solo sé el mes o el año</button>`:`${inFecha('f',v,'¿Cuándo lo terminaste?')}<button type="button" class="enl" data-m>Elegir en el calendario</button>`;
+    z.innerHTML=`<form class="ej" novalidate><div class="cuando"></div><div class="fila"><button class="pri">Guardar</button>${nueva?'<button type="button" data-h>Hoy</button>':'<button type="button" class="pel" data-q>Quitar</button>'}</div></form>`;
     const f=z.firstChild,resto=LE.filter((_,k)=>k!==i),pon=(L,n)=>{if(L.length>1&&cfg.url&&!conTomos)return faltaCodigo(z,'guardar más de una lectura por libro');cambia(conLecturas(L,n))};
-    f.f.focus();f.onsubmit=ev=>{ev.preventDefault();const v=leerFecha(f.f.value);if(!v||v>hoy())return aviso(v?'Esa fecha todavía no ha llegado':'Escribe una fecha válida');if(resto.includes(v))return aviso('Esa lectura ya está anotada');pon([...resto,v],propio(l)?+l.veces_leido:1)};
-    if(nueva)f.querySelector('[data-h]').onclick=()=>{f.f.value=hoy().split('-').reverse().join('/')};
+    // Calendario del dispositivo, o texto si solo se sabe el mes o el año
+    let cal=nueva||LE[i].length===10;
+    const abrir=v=>{f.querySelector('.cuando').innerHTML=campo(cal,v);f.f.focus();if(cal)try{f.f.showPicker()}catch{}f.querySelector('[data-m]').onclick=()=>{cal=!cal;abrir('')}};
+    abrir(nueva?'':LE[i]);f.onsubmit=ev=>{ev.preventDefault();const v=cal?f.f.value:leerFecha(f.f.value);if(!v||v>hoy())return aviso(v?'Esa fecha todavía no ha llegado':cal?'Elige una fecha':'Escribe una fecha válida');if(resto.includes(v))return aviso('Esa lectura ya está anotada');pon([...resto,v],propio(l)?+l.veces_leido:1)};
+    if(nueva)f.querySelector('[data-h]').onclick=()=>{f.f.value=cal?hoy():hoy().split('-').reverse().join('/')};
     else f.querySelector('[data-q]').onclick=()=>pon(resto,+l.veces_leido-1)};
   $('#al').onclick=()=>editarLectura(-1);
   if($('.lec'))$('.lec').onclick=ev=>{const i=ev.target.dataset?.f;if(i)editarLectura(+i)};
@@ -663,7 +667,8 @@ function control(){
   // Sin ninguna cifra anotada, se parte de los que hay hoy sin leer
   let a=base??Y,v=base?man[base]:sinLeer()-neto(Y);const pon=(y,i,c)=>R[y]={y,ini:i,calc:c,fin:i+neto(y),M:M.filter(x=>x.f.startsWith(y+''))};
   pon(a,v,!base);
-  for(let y=a+1;y<=Y;y++)pon(y,man[y]??R[y-1].fin,man[y]==null);
+  // El año en curso, si no hay cifra anotada, parte de los pendientes que hay de verdad
+  for(let y=a+1;y<=Y;y++)pon(y,man[y]??(y===Y?sinLeer()-neto(Y):R[y-1].fin),man[y]==null);
   const y0=Math.min(2020,...M.filter(x=>x.t==='adq').map(x=>+x.f.slice(0,4)));// año del primer libro con fecha de llegada
   for(let y=a-1;y>=y0;y--)pon(y,man[y]??R[y+1].ini-neto(y),man[y]==null);
   return R;
