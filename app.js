@@ -142,7 +142,7 @@ document.addEventListener('load',e=>{const i=e.target;if(!i.dataset?.l)return;
 
 /* ---------- Vistas ---------- */
 const ruta=()=>(location.hash.replace(/^#\//,'')||'inicio').split('/');
-const VERSION='2027-01-01 20:10';// se ve en Ajustes, para saber si la app está al día
+const VERSION='2027-01-01 22:05';// se ve en Ajustes, para saber si la app está al día
 const PRINCIPALES=['inicio','libros','estanteria','datos','ajustes','control'];
 let parar=()=>{};
 function pintar(){
@@ -208,6 +208,12 @@ function antiguos(soloPend){
     const con=x.casa.filter(e=>e.fecha_entrada&&e.precision_entrada!=='desconocida').sort((a,b)=>a.fecha_entrada.localeCompare(b.fecha_entrada));
     return{l:x.l,E:x.e,e:con[0]||x.casa[0],f:con[0]?.fecha_entrada||''}}).sort((a,b)=>(a.f||'9').localeCompare(b.f||'9')||a.l.titulo.localeCompare(b.l.titulo,'es'));
 }
+// Año de llegada de cada pendiente. Con varias ediciones en casa cuenta la primera que llegó
+const anioPend=x=>x.f.slice(0,4)||'Sin fecha';
+function pendientesPorAnio(){
+  const o=contar(antiguos(true),anioPend),Y=Object.keys(o).filter(y=>/^\d/.test(y)).map(Number),F=[];
+  if(Y.length)for(let y=Math.max(...Y,+hoy().slice(0,4));y>=Math.min(...Y);y--)F.push([String(y),o[y]||0]);
+  if(o['Sin fecha'])F.push(['Sin fecha',o['Sin fecha']]);return F}
 let soloPend=true;
 function estanteria(){
   const A=antiguos(soloPend),G=new Map();for(const x of A){const y=x.f.slice(0,4)||'Sin fecha';(G.get(y)||G.set(y,[]).get(y)).push(x)}
@@ -252,8 +258,8 @@ function libros(f,extra){
   // Sin nada, se abre con los pendientes
   const h=[f,extra].join('/');f||='pendientes';
   if(preset!==h){preset=h;buscar='';fil={...sinFiltros(),ord:fil.ord,dir:fil.dir,...({pendientes:{lec:f},leidos:{lec:f},todos:{don:'todo'}}[f])}}
-  const[k,v]=(extra||'').split('-'),ex={adq:x=>x.e.fecha_entrada.startsWith(v)&&x.e.precision_entrada==='exacta',leido:x=>lecturas(x.l).some(f=>f.startsWith(v))&&x.e===principal(x.l),via:x=>x.e.via===v,don:x=>x.e.situacion==='donado'&&x.e.fecha_salida.startsWith(v),ven:x=>x.e.situacion==='vendido'&&x.e.fecha_salida.startsWith(v),sin:x=>x.e.situacion==='donado'&&x.e.sin_terminar==='si'&&(x.e.fecha_salida.slice(0,4)||'Sin fecha')===v}[k];
-  const et={adq:'Adquiridos en '+v,leido:'Leídos en '+v,don:'Donados en '+v,ven:'Vendidos en '+v,via:'Cómo llegó: '+VIAS[v],sin:'Donados sin terminar: '+v}[k];
+  const PA=new Map(extra?.startsWith('pen-')?antiguos(true).map(x=>[x.e.id,anioPend(x)]):[]),[k,v]=(extra||'').split('-'),ex={adq:x=>x.e.fecha_entrada.startsWith(v)&&x.e.precision_entrada==='exacta',leido:x=>lecturas(x.l).some(f=>f.startsWith(v))&&x.e===principal(x.l),via:x=>x.e.via===v,don:x=>x.e.situacion==='donado'&&x.e.fecha_salida.startsWith(v),ven:x=>x.e.situacion==='vendido'&&x.e.fecha_salida.startsWith(v),pen:x=>PA.get(x.e.id)===v,sin:x=>x.e.situacion==='donado'&&x.e.sin_terminar==='si'&&(x.e.fecha_salida.slice(0,4)||'Sin fecha')===v}[k];
+  const et={adq:'Adquiridos en '+v,leido:'Leídos en '+v,don:'Donados en '+v,pen:v==='Sin fecha'?'Pendientes sin fecha de llegada':'Pendientes que llegaron en '+v,ven:'Vendidos en '+v,via:'Cómo llegó: '+VIAS[v],sin:'Donados sin terminar: '+v}[k];
   const por=new Map(db.libros.map(l=>[l.id,l])),T=db.ejemplares.map(e=>({l:por.get(e.libro_id),e})).filter(x=>x.l&&(!ex||ex(x)));
   vista.innerHTML=`<h1>Libros</h1>${vacio()}<input id="q" type="search" autocomplete="off" aria-label="Buscar" placeholder="Título, autor, serie, tienda o ISBN" value="${esc(buscar)}"><label class="ck ve"><input type="checkbox" id="ve" ${conEstado?'checked':''}>Mostrar el estado de cada libro</label>
   ${et?`<p class="ex"><strong>${esc(et)}</strong><a href="#/libros/casa">Quitar</a></p>`:''}<div id="fil"></div><dialog id="dlg" aria-label="Filtros"><div class="cabeza"><h2>Filtros</h2><button id="cer" class="enl">Cerrar</button></div><div id="dc"></div><div class="pie-d" id="dp"></div></dialog><p class="sec" id="n" role="status"></p><div id="ls"></div>`;
@@ -756,7 +762,7 @@ function pantallaControl(y){
 const euros=n=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'});
 function barras(F,fmtN=String,href,cl=''){
   const m=Math.max(...F.map(x=>x[1]),1);
-  return`<ul class="barras ${cl}">${F.map(([k,n,id])=>{const c=`<span class="k">${esc(k)}</span><span class="v"><i style="width:${n/m*100}%"></i></span><span class="nn">${fmtN(n)}</span>`;return`<li>${href?`<a href="${esc(href(id??k))}">${c}</a>`:`<div>${c}</div>`}</li>`}).join('')}</ul>`;
+  return`<ul class="barras ${cl}">${F.map(([k,n,id])=>{const c=`<span class="k">${esc(k)}</span><span class="v">${n?`<i style="width:${n/m*100}%"></i>`:''}</span><span class="nn">${fmtN(n)}</span>`;return`<li>${href?`<a href="${esc(href(id??k))}">${c}</a>`:`<div>${c}</div>`}</li>`}).join('')}</ul>`;
 }
 // Doce columnas, una por mes. Encima de cada una, su valor
 function columnas(V,fmtN=String,futuro=12){
@@ -854,6 +860,8 @@ function datosGlobal(){
   return`<div class="cifras cuatro ancho">${casilla(le.length,'leídos',`${pct(le.length,obras)} de ${cuantos(obras,'libro','libros')}`)}${casilla(E.length,'ejemplares en total','contando cada edición')}${casilla(don.length,'donados',`${pct(don.length,E.length)} de los ejemplares`)}${casilla(miles(pag),'páginas leídas')}</div>
   ${(H=>gr('Tus pendientes a lo largo de los años',`<p>${(m=>`Tu máximo fue de ${m.pe}, al cerrar ${m.y}. Ahora tienes ${H.at(-1).pe}.`)(H.reduce((a,h)=>h.pe>a.pe?h:a))}${sinLeer()!==H.at(-1).pe?` En Inicio salen ${sinLeer()} porque el control parte de una cifra anotada a mano.`:''}</p><p class="sec">Pendientes al cerrar cada año, y lo que entró y salió de ellos. Toca un año para ver sus cifras.${H[0].y<2019?' Hasta 2019, los pendientes son aproximados (línea discontinua): hay libros sin fecha de llegada o de donación.':''}</p><div id="his"></div>${tablaHistorico()}<p class="sec">Solo cuentan los libros que pasaron por tus pendientes; por eso los leídos pueden ser menos que en otros gráficos. Los vendidos, los que están para vender y los perdidos sin leer van con los donados.</p>`,'ancho'))(historico())}
   <section class="gr"><div class="cabeza"><h2>Control de pendientes</h2><a href="#/control">Ver por meses</a></div>${resumenControl()}</section>
+  ${(P=>{if(!P.length)return'';const t=P.reduce((s,x)=>s+x[1],0),m=P.filter(x=>/^\d/.test(x[0])).reduce((a,x)=>x[1]>(a?.[1]||0)?x:a,null);
+    return gr('De qué año son tus pendientes',`<p>${cuantos(t,'pendiente','pendientes')} en casa${m?`. El año del que más te quedan es ${m[0]}, con ${m[1]}`:''}.</p><p class="sec">Por el año en que llegaron. Toca un año para ver sus libros.${(n=>n?` De ${n} solo se sabe que llegaron ese año o antes.`:'')(antiguos(true).filter(x=>x.e.precision_entrada==='antes_de').length)}</p>${barras(P,String,y=>'#/libros/pendientes/pen-'+y)}`)})(pendientesPorAnio())}
   ${gr('Adquiridos y leídos cada año',comparar(xA,xL))}
   ${le.some(nota)?gr('Tus notas',barrasNota(le)):''}
   ${gr('Cómo llegaron',barras(porTotal(via).map(([k,n])=>[VIAS[k]||k,n,k]),String,k=>'#/libros/todos/via-'+k))}
