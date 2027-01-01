@@ -142,7 +142,7 @@ document.addEventListener('load',e=>{const i=e.target;if(!i.dataset?.l)return;
 
 /* ---------- Vistas ---------- */
 const ruta=()=>(location.hash.replace(/^#\//,'')||'inicio').split('/');
-const VERSION='2027-01-01 18:00';// se ve en Ajustes, para saber si la app está al día
+const VERSION='2027-01-01 18:45';// se ve en Ajustes, para saber si la app está al día
 const PRINCIPALES=['inicio','libros','estanteria','datos','ajustes','control'];
 let parar=()=>{};
 function pintar(){
@@ -186,8 +186,9 @@ function inicio(){
   const Y=hoy().slice(0,4),N=c.filter(esPend).map(x=>({l:x.l,e:x.casa.find(e=>e.precision_entrada==='exacta'&&e.fecha_entrada.startsWith(Y))})).filter(x=>x.e).sort((a,b)=>b.e.fecha_entrada.localeCompare(a.e.fecha_entrada));
   const Z=c.filter(x=>x.l.fecha_lectura&&propio(x.l)).sort((a,b)=>b.l.fecha_lectura.localeCompare(a.l.fecha_lectura)).slice(0,15);
   vista.innerHTML=`<h1 class="oculto">Mi biblioteca</h1>${vacio()}
-  ${db.libros.length?`<div class="ini"><a class="pend" href="#/libros/pendientes"><b>${pe}</b><span>${pe===1?'libro pendiente':'libros pendientes'}</span><small>${pe>OBJETIVO?`Objetivo: ${OBJETIVO} como máximo. ${pe-OBJETIVO===1?'Te sobra 1':'Te sobran '+(pe-OBJETIVO)}`:`Objetivo cumplido: ${OBJETIVO} como máximo`}</small></a>
-  <a class="peq" href="#/libros/leidos"><b>${le}</b> leídos</a><a class="peq" href="#/libros/casa"><b>${en.length}</b> en casa</a>${resumenControl()}</div>`:''}
+  ${db.libros.length?`<div class="ini"><a class="pend" href="#/libros/pendientes"><span><b>${pe}</b><strong>${pe===1?'libro pendiente':'libros pendientes'}</strong><small>${pe>OBJETIVO?(pe-OBJETIVO===1?'Te sobra 1':'Te sobran '+(pe-OBJETIVO)):'Objetivo cumplido'}</small></span>
+  <svg class="ani" viewBox="0 0 120 120" role="img" aria-label="Objetivo: ${OBJETIVO} como máximo"><circle cx="60" cy="60" r="50"/><circle cx="60" cy="60" r="50" class="v" pathLength="100" stroke-dasharray="${pe>OBJETIVO?(OBJETIVO/pe*100).toFixed(1):100} 100"/><text x="60" y="61">${OBJETIVO}</text><text x="60" y="78" class="p">objetivo</text></svg></a>
+  ${resumenControl()}<a class="peq le" href="#/libros/leidos"><b>${le}</b> leídos</a><a class="peq ca" href="#/libros/casa"><b>${en.length}</b> en casa</a></div>`:''}
   ${enMarcha()?tarjetaRev():''}
   ${balda('Próximas lecturas',proximas().map(x=>carta(x.l,principal(x.l)||{})))}
   ${balda('Llevan más tiempo esperando',A.slice(0,15).map(x=>carta(x.l,x.e,textoEntrada(x.e))),'#/estanteria')}
@@ -522,9 +523,7 @@ let refrescarRev=null;
 function tarjetaRev(){
   if(!db.libros.length)return'';const r=enMarcha();if(!r)return'<p><a class="bt" href="#/revision">Revisar la biblioteca</a></p>';
   const x=listaRev(r),v=x.vistos.length,n=x.faltan.length,t=v+n;
-  return`<a class="rev" href="#/revision"><span class="cab"><i>${trazo('revision')}</i><span><strong>Revisión en marcha</strong><small>Empezada ${fmt(diaDe(r.inicio))}</small></span></span>
-  <progress max="${t||1}" value="${v}" aria-hidden="true"></progress><span class="cua"><span><b>${v}</b> ${v===1?'visto':'vistos'}</span><span>${n?(n===1?'Falta ':'Faltan ')+n:'Ya están todos'}</span></span>
-  <span class="bt pri">${n?'Seguir con la revisión':'Terminar la revisión'}</span></a>`;
+  return`<a class="rev" href="#/revision"><i>${trazo('revision')}</i><span><strong>${n?'Seguir con la revisión':'Terminar la revisión'}</strong><progress max="${t||1}" value="${v}" aria-hidden="true"></progress><small>${v} ${v===1?'visto':'vistos'}${n?(n===1?', falta ':', faltan ')+n:''}</small></span><svg class="ch" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.500l4.500 4.500L6 12.500"/></svg></a>`;
 }
 function revision(sub){
   refrescarRev=null;
