@@ -142,7 +142,7 @@ document.addEventListener('load',e=>{const i=e.target;if(!i.dataset?.l)return;
 
 /* ---------- Vistas ---------- */
 const ruta=()=>(location.hash.replace(/^#\//,'')||'inicio').split('/');
-const VERSION='2027-01-01 17:45';// se ve en Ajustes, para saber si la app está al día
+const VERSION='2027-01-01 18:00';// se ve en Ajustes, para saber si la app está al día
 const PRINCIPALES=['inicio','libros','estanteria','datos','ajustes','control'];
 let parar=()=>{};
 function pintar(){
@@ -730,7 +730,9 @@ function linea(r,F){
 function resumenControl(){
   const Y=new Date().getFullYear(),r=control()[Y];if(!r||!db.libros.length)return'';
   const n=sinLeer(),d=n-r.ini,k=n<=OBJETIVO||d<=-MARGEN?'bien':d>=MARGEN?'mal':'regular';
-  return`<a class="tbr va ${k}" href="#/control/${Y}"><span><b>${r.ini}</b>pendientes al empezar ${Y}</span><span><strong>Vas ${k}</strong>${d?`${Math.abs(d)} ${d<0?'menos':'más'} que entonces`:'Igual que entonces'}</span></a>`;
+  const c=q=>r.M.filter(x=>x.t===q).length,fl={bien:'M8 3v10M4 9l4 4 4-4',regular:'M4 6.300h8M4 9.700h8',mal:'M8 13V3M4 7l4-4 4 4'}[d<0?'bien':d>0?'mal':'regular'];
+  return`<a class="va ${k}" href="#/control/${Y}"><span class="cab"><i><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${fl}"/></svg></i><span><strong>Vas ${k}</strong><small>${d?`${Math.abs(d)} ${d<0?'menos':'más'} que al empezar ${Y} (${r.ini})`:`Igual que al empezar ${Y}: ${r.ini}`}</small></span></span>
+  <span class="mov"><span><b>${signo(-c('lei'))}</b>leídos</span><span><b>${signo(-c('don'))}</b>han salido</span><span><b>${signo(c('adq'))}</b>han llegado</span></span></a>`;
 }
 function pantallaControl(y){
   const R=control(),Y=new Date().getFullYear(),r=R[y]||R[Y],F=meses(r),s=q=>r.M.filter(x=>x.t===q).length,cur=r.y===Y;
