@@ -46,6 +46,11 @@ const repetido=l=>!!l.reune&&reune(l).some(x=>mios(x).length);
 const lecturas=l=>!propio(l)||!l.fecha_lectura?[]:[...new Set([...(l.lecturas||'').split(',').filter(f=>/^\d{4}(-\d\d){0,2}$/.test(f)),l.fecha_lectura])].sort();
 const conLecturas=(L,veces)=>{L=[...L].sort();return{estado:'leido',fecha_lectura:L.at(-1)||'',lecturas:L.length>1?L.join():'',veces_leido:String(Math.max(1,L.length,veces))}};
 const mios=l=>ejs(l.id).filter(e=>e.situacion==='casa'&&e.coleccion==='biblioteca');
+// Próximas lecturas: una fila de Control con «id*lecturas que tenía al añadirlo», en orden. Al leerlo otra vez sale solo de la lista
+const PROX='Aproximas',vecesLeido=l=>esLeido(l)?Math.max(1,+l.veces_leido||0,lecturas(l).length):0;
+const proximas=()=>(db.control.find(c=>c.id===PROX)?.inicio||'').split(',').map(t=>{const[id,n]=t.split('*');return{t,n:+n,l:libro(id)}}).filter(x=>x.l&&vecesLeido(x.l)<=x.n&&aMano(x.l));
+const aMano=l=>[l,...tomosDe(l)].some(x=>ejs(x.id).some(e=>e.situacion==='casa'));
+function ponProxima(l,si){const L=proximas().filter(x=>x.l.id!==l.id).map(x=>x.t);if(si)L.push(l.id+'*'+vecesLeido(l));poner('control',{id:PROX,inicio:L.join()})}
 function indice(){const m=new Map(db.libros.map(l=>[l.id,{l,e:[]}]));for(const e of db.ejemplares)m.get(e.libro_id)?.e.push(e);return[...m.values()].map(x=>({...x,casa:x.e.filter(e=>e.situacion==='casa'&&e.coleccion==='biblioteca')}))}
 function aviso(t){const a=$('#aviso');a.textContent=t;a.classList.add('on');clearTimeout(aviso.t);aviso.t=setTimeout(()=>a.classList.remove('on'),3500)}
 function poner(tipo,o){o.actualizado=new Date().toISOString();const a=db[tipo],i=a.findIndex(x=>x.id===o.id);i<0?a.push(o):a[i]=o;cola[tipo][o.id]=o;persistir()}
@@ -137,7 +142,7 @@ document.addEventListener('load',e=>{const i=e.target;if(!i.dataset?.l)return;
 
 /* ---------- Vistas ---------- */
 const ruta=()=>(location.hash.replace(/^#\//,'')||'inicio').split('/');
-const VERSION='2027-01-01 12:15';// se ve en Ajustes, para saber si la app está al día
+const VERSION='2027-01-01 17:20';// se ve en Ajustes, para saber si la app está al día
 const PRINCIPALES=['inicio','libros','estanteria','datos','ajustes','control'];
 let parar=()=>{};
 function pintar(){
@@ -184,6 +189,7 @@ function inicio(){
   ${db.libros.length?`<div class="ini"><a class="pend" href="#/libros/pendientes"><b>${pe}</b><span>${pe===1?'libro pendiente':'libros pendientes'}</span><small>${pe>OBJETIVO?`Objetivo: ${OBJETIVO} como máximo. ${pe-OBJETIVO===1?'Te sobra 1':'Te sobran '+(pe-OBJETIVO)}`:`Objetivo cumplido: ${OBJETIVO} como máximo`}</small></a>
   <a class="peq" href="#/libros/leidos"><b>${le}</b> leídos</a><a class="peq" href="#/libros/casa"><b>${en.length}</b> en casa</a>${resumenControl()}</div>`:''}
   ${enMarcha()?tarjetaRev():''}
+  ${balda('Próximas lecturas',proximas().map(x=>carta(x.l,principal(x.l)||{})))}
   ${balda('Llevan más tiempo esperando',A.slice(0,15).map(x=>carta(x.l,x.e,textoEntrada(x.e))),'#/estanteria')}
   ${N.length?`<section><div class="cabeza"><h2>Pendientes de ${Y}</h2><span class="sec">${N.length}</span></div><div class="rejilla tres">${N.map(x=>carta(x.l,x.e,fmt(x.e.fecha_entrada))).join('')}</div></section>`:''}
   ${balda('Prestados',db.ejemplares.filter(e=>prestado(e)&&libro(e.libro_id)).sort((a,b)=>(a.fecha_prestamo||'').localeCompare(b.fecha_prestamo||'')).map(e=>carta(libro(e.libro_id),e,'A '+e.prestado_a+(e.fecha_prestamo?' · '+fmt(e.fecha_prestamo):''))))}
@@ -336,13 +342,13 @@ function tarjetaEj(e){
 }
 function ficha(id,eid){
   const l=libro(id);if(!l){vista.innerHTML='<h1>No encontrado</h1><a href="#/libros">Volver a los libros</a>';return}
-  const E=ejs(id),e0=E.find(e=>e.id===eid)||principal(l),mu=E.length>1,f=fuentes(l,e0||[])[0],enCasa=e0?.situacion==='casa',LE=lecturas(l),sf=propio(l)?Math.max(+l.veces_leido||1,1)-LE.length:0,he=propio(l)?null:heredadas().get(id),RE=reune(l),TO=tomosDe(l),ot=E.filter(e=>e!==e0),
+  const E=ejs(id),e0=E.find(e=>e.id===eid)||principal(l),mu=E.length>1,f=fuentes(l,e0||[])[0],enCasa=e0?.situacion==='casa',LE=lecturas(l),sf=propio(l)?Math.max(+l.veces_leido||1,1)-LE.length:0,he=propio(l)?null:heredadas().get(id),RE=reune(l),TO=tomosDe(l),ot=E.filter(e=>e!==e0),enProx=proximas().some(x=>x.l.id===id),
     // la lectura, cuando la etiqueta de la portada no la dice entera
     lei=esLeido(l)?'Leído'+(fLeido(l)?' · '+fmt(fLeido(l)):''):enCasa&&!prestado(e0)?'':ESTADOS[l.estado]||'';
   vista.innerHTML=`${barraFicha()}<div class="hero">${f&&(PORTADA.test(l.portada)||PORTADA.test(e0?.portada)||typeof hallada[clave(l,e0)]==='string')?`<img class="fondo" src="${esc(f)}" alt="">`:''}<div class="tapa">${portada(l,e0||[],'gran')}${e0?etiqueta(marcaEstado(l,e0)):''}</div><div class="dat"><h1>${esc(l.titulo)}</h1><p>${esc(l.autor)}</p>${l.serie?`<p class="sec">${esc(l.serie)}${l.serie_num?', n.º\u00a0'+esc(l.serie_num):''}</p>`:''}
   ${lei?`<p class="estado">${esc(lei)}</p>`:''}
   ${esLeido(l)||nota(l)?`<button id="nt" class="nota" aria-label="${nota(l)?`Tu nota: ${num(nota(l))} de 5. Cambiar`:'Poner nota'}">${estrellas(nota(l))}<b>${nota(l)?num(nota(l)):'Poner nota'}</b></button>`:''}
-  ${enCasa&&!esLeido(l)?`<button class="pri" id="fin">Lo he terminado</button>`:''}</div>${esLeido(l)||nota(l)?'<div id="ne"></div>':''}</div>
+  ${enCasa&&!esLeido(l)?`<button class="pri" id="fin">Lo he terminado</button>`:''}${aMano(l)?`<button id="prx">${enProx?'Quitar de próximas lecturas':'Añadir como próxima lectura'}</button>`:''}</div>${esLeido(l)||nota(l)?'<div id="ne"></div>':''}</div>
   <div class="cabeza"><h2>Lecturas</h2><button class="enl" id="al">${sf&&!LE.length?'Poner fecha':'Añadir lectura'}</button></div>${LE.length?`<ul class="lista lec">${LE.map((f,i)=>`<li><div class="f"><span>${esc(fmt(f))}</span><button class="enl" data-f="${i}" aria-label="Cambiar la lectura de ${esc(fmt(f))}">Cambiar</button></div></li>`).join('')}</ul>`:''}
   ${sf?`<p class="sec">${sf===1?(LE.length?'1 lectura más sin fecha.':'Leído, sin fecha.'):`${sf} lecturas ${LE.length?'más ':''}sin fecha.`}</p>`:!LE.length?`<p class="sec">${he?`Cuenta como leído por ${he.de.map(x=>`<a href="#/libro/${esc(x.id)}">${esc(x.titulo)}</a>`).join(', ')}.`:'Sin lecturas anotadas.'}</p>`:''}
   <div id="lz"></div>
@@ -359,6 +365,7 @@ function ficha(id,eid){
   const cambia=o=>{poner('libros',{...libro(id),...o});aviso('Guardado');pintar();cambio()};
   $('#vol').onclick=()=>pasos?history.back():location.hash='#/libros';
   $('.nav-f').addEventListener('click',ev=>{const b=ev.target.closest('[data-ir]');if(b)irA(+b.dataset.ir)});
+  if($('#prx'))$('#prx').onclick=()=>{ponProxima(l,!enProx);aviso(enProx?'Quitado de próximas lecturas':'Añadido a próximas lecturas');pintar();cambio()};
   if($('#fin'))$('#fin').onclick=()=>cambia(conLecturas([hoy()],1));
   const editarLectura=i=>{
     const z=$('#lz'),nueva=i<0;
