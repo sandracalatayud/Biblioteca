@@ -142,7 +142,7 @@ document.addEventListener('load',e=>{const i=e.target;if(!i.dataset?.l)return;
 
 /* ---------- Vistas ---------- */
 const ruta=()=>(location.hash.replace(/^#\//,'')||'inicio').split('/');
-const VERSION='2027-01-01 18:45';// se ve en Ajustes, para saber si la app está al día
+const VERSION='2027-01-01 20:10';// se ve en Ajustes, para saber si la app está al día
 const PRINCIPALES=['inicio','libros','estanteria','datos','ajustes','control'];
 let parar=()=>{};
 function pintar(){
@@ -180,6 +180,9 @@ const balda=(t,X,h)=>X.length?`<section><div class="cabeza"><h2>${t}</h2>${h?`<a
 const vacio=()=>!db.libros.length&&!cfg.url?'<p>Aún no hay libros. Conecta tu hoja en <a href="#/ajustes">Ajustes</a> o añade el primero.</p>':'';
 const esPend=x=>x.casa.length&&!esLeido(x.l)&&!repetido(x.l)&&x.l.estado!=='coleccion';// los de colección no son para leer
 
+// Pila de la cabecera: un libro dibujado por cada 20 pendientes, de abajo arriba
+const LOMOS=[[0,118,'d98f60'],[8,110,'c97f50'],[20,90,'efb088'],[2,114,'fff3e6'],[16,94,'f0bd9b'],[6,106,'b9754c'],[18,86,'fff3e6'],[10,100,'d98f60']];
+const pila=n=>{const L=LOMOS.slice(0,Math.ceil(n/OBJETIVO)),h=L.length*20;return L.length?`<svg class="pila" viewBox="0 0 120 ${h}" aria-hidden="true">${L.map(([x,w,c],i)=>{const y=h-20*(i+1)+1;return`<rect x="${x}" y="${y}" width="${w}" height="18" rx="4" fill="#${c}"/><path d="M${x+10} ${y}v18M${x+w-10} ${y}v18"/>`}).join('')}</svg>`:''};
 function inicio(){
   const I=indice(),c=I.filter(x=>x.casa.length),en=c.filter(x=>!repetido(x.l)),le=en.filter(x=>esLeido(x.l)).length,pe=c.filter(esPend).length;
   const A=antiguos(true).filter(x=>x.f);
@@ -187,7 +190,7 @@ function inicio(){
   const Z=c.filter(x=>x.l.fecha_lectura&&propio(x.l)).sort((a,b)=>b.l.fecha_lectura.localeCompare(a.l.fecha_lectura)).slice(0,15);
   vista.innerHTML=`<h1 class="oculto">Mi biblioteca</h1>${vacio()}
   ${db.libros.length?`<div class="ini"><a class="pend" href="#/libros/pendientes"><span><b>${pe}</b><strong>${pe===1?'libro pendiente':'libros pendientes'}</strong><small>${pe>OBJETIVO?(pe-OBJETIVO===1?'Te sobra 1':'Te sobran '+(pe-OBJETIVO)):'Objetivo cumplido'}</small></span>
-  <svg class="ani" viewBox="0 0 120 120" role="img" aria-label="Objetivo: ${OBJETIVO} como máximo"><circle cx="60" cy="60" r="50"/><circle cx="60" cy="60" r="50" class="v" pathLength="100" stroke-dasharray="${pe>OBJETIVO?(OBJETIVO/pe*100).toFixed(1):100} 100"/><text x="60" y="61">${OBJETIVO}</text><text x="60" y="78" class="p">objetivo</text></svg></a>
+  ${pila(pe)}</a>
   ${resumenControl()}<a class="peq le" href="#/libros/leidos"><b>${le}</b> leídos</a><a class="peq ca" href="#/libros/casa"><b>${en.length}</b> en casa</a></div>`:''}
   ${enMarcha()?tarjetaRev():''}
   ${balda('Próximas lecturas',proximas().map(x=>carta(x.l,principal(x.l)||{})))}
